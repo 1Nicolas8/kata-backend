@@ -19,11 +19,11 @@ export async function calificarEnvio(
   solicitud: SolicitudEnvio,
   ejecutor: EjecutorCodigo,
 ): Promise<ResultadoEnvio> {
-  const resultado = await ejecutor.ejecutar(
-    solicitud.codigo,
-    solicitud.lenguaje,
-    solicitud.casosPrueba[0]!,
-  );
+  const resultado = await ejecutor.ejecutar({
+    codigo: solicitud.codigo,
+    lenguaje: solicitud.lenguaje,
+    casos: solicitud.casosPrueba,
+  });
   if (resultado.tipo === 'errorCompilacion') {
     return {
       estadoEnvio: EstadoEnvio.ErrorCompilacion,
