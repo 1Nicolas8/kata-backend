@@ -1,36 +1,115 @@
 import { EstadoEnvio, type IdEstadoEnvio, IdLenguaje } from '../dominio/catalogos.js';
-import type { CasoPrueba, EjecutorCodigo } from './ejecutorCodigo.js';
+import { calcularResultadoPregunta } from '../dominio/puntaje.js';
+import { salidasCoinciden } from '../dominio/validacionSalida.js';
+import type { CasoPrueba, EjecutorCodigo, ResultadoCaso } from './ejecutorCodigo.js';
+
+export interface CasoPruebaSolicitud extends CasoPrueba {
+  esOculto: boolean;
+}
 
 export interface SolicitudEnvio {
   codigo: string;
   lenguaje: IdLenguaje;
-  casosPrueba: CasoPrueba[];
+  casosPrueba: CasoPruebaSolicitud[];
   puntajePregunta: number;
+}
+
+export interface CasoVisibleResultado {
+  entrada: string;
+  salidaEsperada: string;
+  salidaObtenida: string;
+  exitoso: boolean;
 }
 
 export interface ResultadoEnvio {
   estadoEnvio: IdEstadoEnvio;
   porcentajeCasosExitosos: number;
   puntaje: number;
+  preguntaCorrecta: boolean;
   mensajeError?: string;
+  casosEjecutados: number;
+  casosExitosos: number;
+  casosFallidos: number;
+  casosVisibles: CasoVisibleResultado[];
+  casosOcultos: { total: number; exitosos: number };
+}
+
+function determinarEstado(resultados: ResultadoCaso[]): IdEstadoEnvio {
+  if (resultados.some((r) => r.terminacion === 'memoriaExcedida')) {
+    return EstadoEnvio.MemoriaExcedida;
+  }
+  if (resultados.some((r) => r.terminacion === 'tiempoExcedido')) {
+    return EstadoEnvio.TiempoExcedido;
+  }
+  return EstadoEnvio.Calificado;
 }
 
 export async function calificarEnvio(
   solicitud: SolicitudEnvio,
   ejecutor: EjecutorCodigo,
 ): Promise<ResultadoEnvio> {
+  const { casosPrueba } = solicitud;
+  if (casosPrueba.length === 0) {
+    throw new Error('La pregunta debe tener al menos un caso de prueba');
+  }
   const resultado = await ejecutor.ejecutar({
     codigo: solicitud.codigo,
     lenguaje: solicitud.lenguaje,
-    casos: solicitud.casosPrueba,
+    casos: casosPrueba.map(({ entrada, salidaEsperada }) => ({ entrada, salidaEsperada })),
   });
   if (resultado.tipo === 'errorCompilacion') {
     return {
       estadoEnvio: EstadoEnvio.ErrorCompilacion,
       porcentajeCasosExitosos: 0,
       puntaje: 0,
+      preguntaCorrecta: false,
       mensajeError: resultado.mensaje,
+      casosEjecutados: 0,
+      casosExitosos: 0,
+      casosFallidos: 0,
+      casosVisibles: [],
+      casosOcultos: { total: casosPrueba.filter((c) => c.esOculto).length, exitosos: 0 },
     };
   }
-  throw new Error('No implementado');
+
+  const casosVisibles: CasoVisibleResultado[] = [];
+  let totalOcultos = 0;
+  let exitososOcultos = 0;
+  let exitosos = 0;
+  casosPrueba.forEach((caso, i) => {
+    const obtenido = resultado.casos[i];
+    const salidaObtenida = obtenido?.salidaObtenida ?? '';
+    const exitoso =
+      obtenido?.terminacion === 'normal' && salidasCoinciden(salidaObtenida, caso.salidaEsperada);
+    if (exitoso) exitosos++;
+    if (caso.esOculto) {
+      totalOcultos++;
+      if (exitoso) exitososOcultos++;
+    } else {
+      casosVisibles.push({
+        entrada: caso.entrada,
+        salidaEsperada: caso.salidaEsperada,
+        salidaObtenida,
+        exitoso,
+      });
+    }
+  });
+
+  const total = casosPrueba.length;
+  const { porcentajeCasosExitosos, puntaje, preguntaCorrecta } = calcularResultadoPregunta(
+    exitosos,
+    total,
+    solicitud.puntajePregunta,
+  );
+  return {
+    estadoEnvio: determinarEstado(resultado.casos),
+    porcentajeCasosExitosos,
+    puntaje,
+    preguntaCorrecta,
+    casosEjecutados: total,
+    casosExitosos: exitosos,
+    casosFallidos: total - exitosos,
+    casosVisibles,
+    casosOcultos: { total: totalOcultos, exitosos: exitososOcultos },
+  };
 }
