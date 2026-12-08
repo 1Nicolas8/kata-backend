@@ -2,6 +2,7 @@ import pg from 'pg';
 import { apagarOrdenadamente } from './apagado.js';
 import { crearApp } from './app.js';
 import { leerConfiguracionServidor } from './configuracionServidor.js';
+import { RepositorioAssessmentsPostgres } from './modulos/administracion/infraestructura/repositorioAssessmentsPostgres.js';
 import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
 import { HasheadorBcrypt } from './modulos/autenticacion/infraestructura/hasheadorBcrypt.js';
 import { RepositorioUsuariosPostgres } from './modulos/autenticacion/infraestructura/repositorioUsuariosPostgres.js';
@@ -11,6 +12,7 @@ function arrancar(): void {
   const pool = new pg.Pool({ connectionString: configuracion.urlBaseDatos });
   const app = crearApp({
     repositorioUsuarios: new RepositorioUsuariosPostgres(pool),
+    repositorioAssessments: new RepositorioAssessmentsPostgres(pool),
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),
   });

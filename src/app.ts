@@ -2,9 +2,12 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { DependenciasInicioSesion } from './modulos/autenticacion/aplicacion/iniciarSesion.js';
 import { crearRutasAutenticacion } from './modulos/autenticacion/infraestructura/http/rutasAutenticacion.js';
 import { crearRutasAdministracion } from './modulos/administracion/infraestructura/http/rutasAdministracion.js';
+import type { RepositorioAssessments } from './modulos/administracion/aplicacion/puertos.js';
 import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
 
-export function crearApp(dependencias: DependenciasInicioSesion): Express {
+export type DependenciasApp = DependenciasInicioSesion & { repositorioAssessments?: RepositorioAssessments };
+
+export function crearApp(dependencias: DependenciasApp): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));

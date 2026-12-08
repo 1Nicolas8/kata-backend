@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
+import { NombreAssessmentInvalido, ValoresNumericosInvalidos } from '../../../administracion/dominio/errores.js';
 import {
   AccesoDenegado,
   CamposObligatorios,
@@ -30,6 +31,13 @@ export function traducirError(error: unknown): RespuestaError {
       cuerpo: { codigo: 'CAMPOS_OBLIGATORIOS', mensaje: error.message, campos: [...error.camposFaltantes] },
     };
   }
+  if (error instanceof ValoresNumericosInvalidos) {
+    return {
+      estado: 400,
+      cuerpo: { codigo: 'VALORES_NUMERICOS_INVALIDOS', mensaje: error.message, campos: [...error.campos] },
+    };
+  }
+  if (error instanceof NombreAssessmentInvalido) return respuesta(400, 'NOMBRE_INVALIDO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
   if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);

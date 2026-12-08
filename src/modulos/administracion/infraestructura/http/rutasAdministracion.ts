@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { crearAssessment } from '../../aplicacion/crearAssessment.js';
+import type { RepositorioAssessments } from '../../aplicacion/puertos.js';
 import type { EmisorToken } from '../../../autenticacion/aplicacion/puertos.js';
 import { registrarUsuario, type DependenciasRegistro } from '../../../autenticacion/aplicacion/registrarUsuario.js';
 import { CamposObligatorios } from '../../../autenticacion/dominio/errores.js';
@@ -12,7 +14,19 @@ function leerTexto(cuerpo: unknown, campo: string): string | undefined {
   return typeof valor === 'string' ? valor : undefined;
 }
 
-export function crearRutasAdministracion(dependencias: DependenciasRegistro & { emisorToken: EmisorToken }): Router {
+function leerNumero(cuerpo: unknown, campo: string): number | undefined {
+  if (typeof cuerpo !== 'object' || cuerpo === null) return undefined;
+  const valor = (cuerpo as Record<string, unknown>)[campo];
+  if (valor === undefined || valor === null) return undefined;
+  return typeof valor === 'number' ? valor : Number.NaN;
+}
+
+export type DependenciasAdministracion = DependenciasRegistro & {
+  emisorToken: EmisorToken;
+  repositorioAssessments?: RepositorioAssessments;
+};
+
+export function crearRutasAdministracion(dependencias: DependenciasAdministracion): Router {
   const router = Router();
   router.post(
     '/candidatos',
@@ -40,5 +54,30 @@ export function crearRutasAdministracion(dependencias: DependenciasRegistro & { 
       }
     },
   );
+  const { repositorioAssessments } = dependencias;
+  if (repositorioAssessments !== undefined) {
+    router.post(
+      '/assessments',
+      crearMiddlewareAutenticacion({ emisorToken: dependencias.emisorToken }),
+      exigirRol(Rol.Administrador),
+      async (req, res, next) => {
+        try {
+          const creado = await crearAssessment(
+            {
+              nombre: leerTexto(req.body, 'nombre'),
+              descripcion: leerTexto(req.body, 'descripcion'),
+              tiempoLimiteMin: leerNumero(req.body, 'tiempoLimiteMin'),
+              cantidadPreguntas: leerNumero(req.body, 'cantidadPreguntas'),
+              creadoPor: req.sesion!.sub,
+            },
+            { repositorioAssessments },
+          );
+          res.status(201).json(creado);
+        } catch (error) {
+          next(error);
+        }
+      },
+    );
+  }
   return router;
 }
