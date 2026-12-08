@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { apagarOrdenadamente } from './apagado.js';
 import { crearApp } from './app.js';
 import { leerConfiguracionServidor } from './configuracionServidor.js';
 import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
@@ -13,9 +14,22 @@ function arrancar(): void {
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),
   });
-  app.listen(configuracion.puerto, () => {
+  const servidor = app.listen(configuracion.puerto, () => {
     console.log(`Servidor escuchando en el puerto ${configuracion.puerto}`);
   });
+  const apagar = (): void => {
+    apagarOrdenadamente({ servidor, pool }).then(
+      () => {
+        process.exitCode = 0;
+      },
+      (error: unknown) => {
+        console.error(error instanceof Error ? error.message : 'Error al apagar el servidor.');
+        process.exitCode = 1;
+      },
+    );
+  };
+  process.once('SIGTERM', apagar);
+  process.once('SIGINT', apagar);
 }
 
 try {

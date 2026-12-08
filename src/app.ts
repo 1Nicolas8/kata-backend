@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { DependenciasInicioSesion } from './modulos/autenticacion/aplicacion/iniciarSesion.js';
 import { crearRutasAutenticacion } from './modulos/autenticacion/infraestructura/http/rutasAutenticacion.js';
+import { crearRutasAdministracion } from './modulos/administracion/infraestructura/http/rutasAdministracion.js';
 import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
 
 export function crearApp(dependencias: DependenciasInicioSesion): Express {
@@ -21,6 +22,11 @@ export function crearApp(dependencias: DependenciasInicioSesion): Express {
   });
   app.use('/api/autenticacion', crearRutasAutenticacion(dependencias));
 
+  app.use('/api/administracion', crearRutasAdministracion(dependencias));
+
+  app.use((_req, res) => {
+    res.status(404).json({ codigo: 'RUTA_NO_ENCONTRADA', mensaje: 'La ruta solicitada no existe.' });
+  });
   app.use(manejadorErrores);
   return app;
 }

@@ -11,7 +11,7 @@ declare global {
   }
 }
 
-const PATRON_BEARER = /^Bearer (\S+)$/;
+const PATRON_BEARER = /^Bearer (\S+)$/i;
 
 export function crearMiddlewareAutenticacion(dependencias: { emisorToken: EmisorToken }): RequestHandler {
   return async (req, _res, next) => {
