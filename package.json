@@ -4,16 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "crear-administrador": "node dist/scripts/crearAdministrador.js",
     "test": "vitest run --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
     "test:integracion": "vitest run --reporter=dot .integracion.test.ts --passWithNoTests"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "dependencies": {
     "bcryptjs": "3.0.3",
-    "jose": "6.3.1"
+    "jose": "6.3.1",
+    "pg": "8.23.1"
   }
 }
