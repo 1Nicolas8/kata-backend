@@ -1,0 +1,52 @@
+import type { ErrorRequestHandler } from 'express';
+import {
+  AccesoDenegado,
+  CamposObligatorios,
+  ClaveInvalida,
+  CorreoInvalido,
+  CorreoYaRegistrado,
+  CredencialesInvalidas,
+  SesionExpirada,
+  TokenInvalido,
+} from '../../dominio/errores.js';
+
+export interface RespuestaError {
+  estado: number;
+  cuerpo: { codigo: string; mensaje: string; campos?: string[] };
+}
+
+function respuesta(estado: number, codigo: string, error: Error): RespuestaError {
+  return { estado, cuerpo: { codigo, mensaje: error.message } };
+}
+
+function esErrorDeCuerpo(error: unknown, tipo: string): boolean {
+  return typeof error === 'object' && error !== null && (error as { type?: unknown }).type === tipo;
+}
+
+export function traducirError(error: unknown): RespuestaError {
+  if (error instanceof CamposObligatorios) {
+    return {
+      estado: 400,
+      cuerpo: { codigo: 'CAMPOS_OBLIGATORIOS', mensaje: error.message, campos: [...error.camposFaltantes] },
+    };
+  }
+  if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
+  if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
+  if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);
+  if (error instanceof AccesoDenegado) return respuesta(403, 'ACCESO_DENEGADO', error);
+  if (error instanceof CorreoYaRegistrado) return respuesta(409, 'CORREO_YA_REGISTRADO', error);
+  if (error instanceof CorreoInvalido) return respuesta(400, 'CORREO_INVALIDO', error);
+  if (error instanceof ClaveInvalida) return respuesta(400, 'CLAVE_INVALIDA', error);
+  if (esErrorDeCuerpo(error, 'entity.too.large')) {
+    return {
+      estado: 413,
+      cuerpo: { codigo: 'CUERPO_DEMASIADO_GRANDE', mensaje: 'El cuerpo de la petición supera el tamaño permitido.' },
+    };
+  }
+  return { estado: 500, cuerpo: { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.' } };
+}
+
+export const manejadorErrores: ErrorRequestHandler = (error, _req, res, _next) => {
+  const { estado, cuerpo } = traducirError(error);
+  res.status(estado).json(cuerpo);
+};
