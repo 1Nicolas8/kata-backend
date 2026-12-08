@@ -1,0 +1,15 @@
+{
+  "name": "kata-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
+    "test:integracion": "vitest run --reporter=dot .integracion.test.ts --passWithNoTests"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
