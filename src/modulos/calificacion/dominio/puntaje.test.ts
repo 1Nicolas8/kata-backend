@@ -19,3 +19,11 @@ describe('HU-R1-013 · Cálculo del puntaje', () => {
     expect(resultado.preguntaCorrecta).toBe(true);
   });
 });
+
+describe('RN-002 · Pregunta sin casos de prueba', () => {
+  it('lanza un error si la pregunta tiene 0 casos de prueba', () => {
+    expect(() => calcularResultadoPregunta(0, 0, 10)).toThrow(
+      'La pregunta debe tener al menos un caso de prueba',
+    );
+  });
+});

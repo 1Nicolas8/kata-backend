@@ -9,5 +9,12 @@ export function calcularResultadoPregunta(
   casosTotales: number,
   puntajePregunta: number,
 ): ResultadoPregunta {
-  throw new Error('No implementado');
+  if (casosTotales === 0) {
+    throw new Error('La pregunta debe tener al menos un caso de prueba');
+  }
+  return {
+    porcentajeCasosExitosos: (casosAprobados / casosTotales) * 100,
+    puntaje: (puntajePregunta * casosAprobados) / casosTotales,
+    preguntaCorrecta: casosAprobados === casosTotales,
+  };
 }
