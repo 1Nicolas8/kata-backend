@@ -114,3 +114,14 @@ describe('Modelo de datos · Correo sin distinguir mayúsculas', () => {
     expect(resultado.correo).toBe('ana@ejemplo.com');
   });
 });
+
+describe('HU-R1-003 · Correo hostil (rendimiento)', () => {
+  it('rechaza con CorreoInvalido en menos de 100 ms un correo patológico', async () => {
+    const { dependencias } = prepararEscenario();
+    const inicio = performance.now();
+    await expect(
+      registrarUsuario({ ...solicitudValida, correo: 'a@' + 'a.'.repeat(20000) + '@' }, dependencias),
+    ).rejects.toThrow(CorreoInvalido);
+    expect(performance.now() - inicio).toBeLessThan(100);
+  });
+});
