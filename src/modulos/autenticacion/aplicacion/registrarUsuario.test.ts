@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CamposObligatorios,
+  ClaveInvalida,
+  CorreoInvalido,
+  CorreoYaRegistrado,
+} from '../dominio/errores.js';
+import { Rol } from '../dominio/roles.js';
+import { HasheadorBcrypt } from '../infraestructura/hasheadorBcrypt.js';
+import type { NuevoUsuario, RepositorioUsuarios } from './puertos.js';
+import { registrarUsuario } from './registrarUsuario.js';
+
+const hasheador = new HasheadorBcrypt({ costo: 4 });
+
+function prepararEscenario(duplicado = false) {
+  const crear = vi.fn(async (usuario: NuevoUsuario) => {
+    if (duplicado) throw new CorreoYaRegistrado();
+    return { id: 'u-9', ...usuario };
+  });
+  const repositorioUsuarios: RepositorioUsuarios = { buscarPorCorreo: vi.fn(), crear };
+  return { crear, dependencias: { repositorioUsuarios, hasheador } };
+}
+
+const solicitudValida = {
+  nombre: 'Ana Pérez',
+  correo: 'ana@ejemplo.com',
+  clave: 'ClavePrueba1',
+  rol: Rol.Candidato,
+};
+
+describe('HU-R1-003 · Registro exitoso', () => {
+  it('devuelve el usuario creado sin el hash ni la clave', async () => {
+    const { dependencias } = prepararEscenario();
+    const resultado = await registrarUsuario(solicitudValida, dependencias);
+    expect(resultado).toEqual({
+      id: 'u-9',
+      nombre: 'Ana Pérez',
+      correo: 'ana@ejemplo.com',
+      rol: Rol.Candidato,
+    });
+    expect(JSON.stringify(resultado)).not.toContain('$2');
+    expect(JSON.stringify(resultado)).not.toContain('ClavePrueba1');
+  });
+
+  it('guarda un hash bcrypt y no la clave en claro', async () => {
+    const { dependencias, crear } = prepararEscenario();
+    await registrarUsuario(solicitudValida, dependencias);
+    const guardado = crear.mock.calls[0]![0];
+    expect(guardado.hashClave).toMatch(/^\$2[aby]\$/);
+    expect(guardado.hashClave).not.toContain('ClavePrueba1');
+    expect(await hasheador.verificar('ClavePrueba1', guardado.hashClave)).toBe(true);
+    expect(JSON.stringify(guardado)).not.toContain('"ClavePrueba1"');
+    expect(guardado).not.toHaveProperty('clave');
+  });
+});
+
+describe('RN-001 · Política de contraseña', () => {
+  it('una clave de menos de 8 caracteres se rechaza con ClaveInvalida y no se guarda nada', async () => {
+    const { dependencias, crear } = prepararEscenario();
+    const error = await registrarUsuario({ ...solicitudValida, clave: 'Corta1' }, dependencias).catch(
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(ClaveInvalida);
+    expect(error.message).not.toContain('Corta1');
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe('HU-R1-003 · Correo duplicado', () => {
+  it('si el repositorio informa duplicado, falla con CorreoYaRegistrado', async () => {
+    const { dependencias } = prepararEscenario(true);
+    await expect(registrarUsuario(solicitudValida, dependencias)).rejects.toThrow(CorreoYaRegistrado);
+  });
+});
+
+describe('HU-R1-003 · Formato de datos inválido', () => {
+  it.each(['sin-arroba', 'a@b', 'a b@ejemplo.com', '@ejemplo.com', 'ana@'])(
+    'el correo "%s" falla con CorreoInvalido y no se guarda nada',
+    async (correo) => {
+      const { dependencias, crear } = prepararEscenario();
+      await expect(registrarUsuario({ ...solicitudValida, correo }, dependencias)).rejects.toThrow(
+        CorreoInvalido,
+      );
+      expect(crear).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('HU-R1-003 · Campos obligatorios', () => {
+  it.each([
+    ['nombre vacío', { nombre: '  ' }, ['nombre']],
+    ['correo vacío', { correo: '' }, ['correo']],
+    ['clave vacía', { clave: '' }, ['clave']],
+    ['todos vacíos', { nombre: '', correo: '', clave: '' }, ['nombre', 'correo', 'clave']],
+  ])('%s falla con CamposObligatorios y no se guarda nada', async (_n, cambio, faltantes) => {
+    const { dependencias, crear } = prepararEscenario();
+    const error = await registrarUsuario({ ...solicitudValida, ...cambio }, dependencias).catch(
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(CamposObligatorios);
+    expect(error.camposFaltantes).toEqual(faltantes);
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe('Modelo de datos · Correo sin distinguir mayúsculas', () => {
+  it('guarda el correo normalizado (sin espacios y en minúsculas)', async () => {
+    const { dependencias, crear } = prepararEscenario();
+    const resultado = await registrarUsuario(
+      { ...solicitudValida, correo: '  Ana@Ejemplo.COM ' },
+      dependencias,
+    );
+    expect(crear.mock.calls[0]![0].correo).toBe('ana@ejemplo.com');
+    expect(resultado.correo).toBe('ana@ejemplo.com');
+  });
+});

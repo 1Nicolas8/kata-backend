@@ -23,7 +23,10 @@ async function prepararEscenario() {
   const buscarPorCorreo = vi.fn(async (correo: string) =>
     correo === usuario.correo ? usuario : null,
   );
-  const repositorioUsuarios: RepositorioUsuarios = { buscarPorCorreo };
+  const repositorioUsuarios: RepositorioUsuarios = {
+    buscarPorCorreo,
+    crear: vi.fn(),
+  };
   return { usuario, buscarPorCorreo, dependencias: { repositorioUsuarios, hasheador, emisorToken } };
 }
 

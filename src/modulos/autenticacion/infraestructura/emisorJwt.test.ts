@@ -54,4 +54,15 @@ describe('ADR-002 · Token', () => {
     });
     await expect(despues.verificar(token)).rejects.toThrow(SesionExpirada);
   });
+
+  it.each([
+    ['sin fecha de vencimiento (exp)', (t: SignJWT) => t.setSubject('u-1')],
+    ['sin sujeto (sub)', (t: SignJWT) => t.setExpirationTime(Math.floor(ahora.getTime() / 1000) + 3600)],
+  ])('un token con firma válida %s es TokenInvalido', async (_n, completar) => {
+    const base = new SignJWT({ rol: Rol.Candidato })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt(Math.floor(ahora.getTime() / 1000));
+    const token = await completar(base).sign(new TextEncoder().encode(llave));
+    await expect(emisor.verificar(token)).rejects.toThrow(TokenInvalido);
+  });
 });
