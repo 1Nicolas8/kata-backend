@@ -1,4 +1,5 @@
 import { CamposObligatorios, ClaveInvalida, CorreoInvalido } from '../dominio/errores.js';
+import { esCorreoValido } from '../dominio/formatoCorreo.js';
 import { validarClave } from '../dominio/politicaClave.js';
 import type { IdRol } from '../dominio/roles.js';
 import type { HasheadorClave, RepositorioUsuarios } from './puertos.js';
@@ -22,8 +23,6 @@ export interface DependenciasRegistro {
   hasheador: HasheadorClave;
 }
 
-const FORMATO_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export async function registrarUsuario(
   solicitud: SolicitudRegistro,
   dependencias: DependenciasRegistro,
@@ -36,7 +35,7 @@ export async function registrarUsuario(
   if (solicitud.clave.trim() === '') camposFaltantes.push('clave');
   if (camposFaltantes.length > 0) throw new CamposObligatorios(camposFaltantes);
 
-  if (!FORMATO_CORREO.test(correo)) throw new CorreoInvalido();
+  if (!esCorreoValido(correo)) throw new CorreoInvalido();
   if (!validarClave(solicitud.clave)) throw new ClaveInvalida();
 
   const { repositorioUsuarios, hasheador } = dependencias;
