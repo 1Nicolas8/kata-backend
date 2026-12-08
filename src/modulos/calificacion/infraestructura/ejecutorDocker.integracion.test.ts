@@ -153,3 +153,16 @@ describe('ADR-003 · Contenedor efímero', () => {
     expect(contenedoresSandbox()).toEqual([]);
   }, 30_000);
 });
+
+describe('Seguridad · Salida limitada', () => {
+  it('limita a 64 KB la salida capturada de un caso que imprime sin fin', async () => {
+    const resultado = await crearEjecutor().ejecutar({
+      codigo: ['while True:', "    print('x' * 1000)", ''].join('\n'),
+      lenguaje: Lenguaje.Python,
+      casos: [{ entrada: '', salidaEsperada: '' }],
+    });
+    const [caso] = casosDe(resultado);
+    expect(caso?.terminacion).toBe('tiempoExcedido');
+    expect(Buffer.byteLength(caso?.salidaObtenida ?? '', 'utf-8')).toBeLessThanOrEqual(64 * 1024);
+  }, 30_000);
+});
