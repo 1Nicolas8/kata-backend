@@ -35,3 +35,24 @@ export class AccesoDenegado extends Error {
     this.name = 'AccesoDenegado';
   }
 }
+
+export class CorreoYaRegistrado extends Error {
+  constructor() {
+    super('El correo ya está registrado.');
+    this.name = 'CorreoYaRegistrado';
+  }
+}
+
+export class CorreoInvalido extends Error {
+  constructor() {
+    super('El correo no tiene un formato válido.');
+    this.name = 'CorreoInvalido';
+  }
+}
+
+export class ClaveInvalida extends Error {
+  constructor() {
+    super('La contraseña debe tener al menos 8 caracteres.');
+    this.name = 'ClaveInvalida';
+  }
+}

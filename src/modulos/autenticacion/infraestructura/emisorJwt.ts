@@ -42,6 +42,7 @@ export class EmisorJwt implements EmisorToken {
       const { payload } = await jwtVerify(token, this.llave, {
         algorithms: ['HS256'],
         currentDate: this.reloj(),
+        requiredClaims: ['exp', 'sub'],
       });
       const { sub, rol } = payload;
       if (typeof sub !== 'string' || typeof rol !== 'number' || !rolesValidos.includes(rol)) {

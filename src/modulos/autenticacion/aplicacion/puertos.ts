@@ -8,8 +8,17 @@ export interface UsuarioRegistrado {
   rol: IdRol;
 }
 
+export interface NuevoUsuario {
+  nombre: string;
+  correo: string;
+  hashClave: string;
+  rol: IdRol;
+}
+
 export interface RepositorioUsuarios {
   buscarPorCorreo(correo: string): Promise<UsuarioRegistrado | null>;
+  /** Lanza CorreoYaRegistrado si el correo ya existe (sin distinguir mayúsculas). */
+  crear(usuario: NuevoUsuario): Promise<UsuarioRegistrado>;
 }
 
 export interface HasheadorClave {
