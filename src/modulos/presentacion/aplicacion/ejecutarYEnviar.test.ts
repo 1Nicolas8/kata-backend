@@ -1,0 +1,321 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CamposObligatorios } from '../../autenticacion/dominio/errores.js';
+import { IdentificadorInvalido } from '../../administracion/dominio/errores.js';
+import type { EjecutorCodigo, EnvioEjecutable, ResultadoCaso, ResultadoEjecucion } from '../../calificacion/aplicacion/ejecutorCodigo.js';
+import { EstadoEnvio, Lenguaje } from '../../calificacion/dominio/catalogos.js';
+import {
+  AsignacionNoEncontrada,
+  AssessmentFinalizado,
+  AssessmentNoIniciado,
+  CodigoDemasiadoLargo,
+  CodigoVacio,
+  LenguajeNoPermitidoEnPregunta,
+  PreguntaNoEncontradaEnAsignacion,
+  TiempoAgotado,
+} from '../dominio/errores.js';
+import { ejecutarCodigo, MAXIMO_CARACTERES_CODIGO, type SolicitudCodigo } from './ejecutarCodigo.js';
+import { enviarRespuesta } from './enviarRespuesta.js';
+import type { EnvioARegistrar, PreguntaEjecutable, PreguntaAsignada, RepositorioEnvios, RepositorioPresentacion } from './puertos.js';
+
+const idAsignacion = '3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30';
+const idCandidato = '7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18';
+const idPregunta = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+const inicio = new Date('2030-01-01T10:00:00.000Z');
+const en = (segundos: number) => () => new Date(inicio.getTime() + segundos * 1000);
+
+const pregunta: PreguntaEjecutable = {
+  id: idPregunta,
+  puntaje: 10,
+  lenguajesPermitidos: [Lenguaje.JavaScript, Lenguaje.Python],
+  casos: [
+    { id: 'c1', entrada: '1 2', salidaEsperada: '3', esOculto: false },
+    { id: 'c2', entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
+    { id: 'c3', entrada: 'SECRETO-ENTRADA-2', salidaEsperada: 'SECRETO-ESPERADA-2', esOculto: true },
+  ],
+};
+
+const caso = (salidaObtenida: string, extra: Partial<ResultadoCaso> = {}): ResultadoCaso => ({
+  salidaObtenida, tiempoMs: 4, terminacion: 'normal', ...extra,
+});
+
+function entorno(
+  opciones: { idEstado?: number; segundos?: number; propietario?: string; pregunta?: PreguntaEjecutable | null; resultado?: ResultadoEjecucion } = {},
+) {
+  const { idEstado = 2, segundos = 600, propietario = idCandidato, resultado } = opciones;
+  const preguntaDoble = opciones.pregunta === undefined ? pregunta : opciones.pregunta;
+  const llamadas: EnvioEjecutable[] = [];
+  const registrados: EnvioARegistrar[] = [];
+  const finalizadas: string[] = [];
+  const preguntasListadas: PreguntaAsignada[] = [
+    { id: idPregunta, orden: 1, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 6.5, casos: [] },
+    { id: 'otra', orden: 2, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 2, casos: [] },
+  ];
+  const repositorioPresentacion: RepositorioPresentacion = {
+    listarAsignaciones: async () => [],
+    buscarAsignacion: async (id, candidato) =>
+      candidato === propietario
+        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1 }
+        : null,
+    listarPreguntas: async () => preguntasListadas,
+    iniciar: async () => undefined,
+    finalizar: async (id) => {
+      finalizadas.push(id);
+    },
+  };
+  const buscarPreguntaEjecutable = vi.fn(async (_a: string, _c: string, id: string) => (id === idPregunta ? preguntaDoble : null));
+  const repositorioEnvios: RepositorioEnvios = {
+    buscarPreguntaEjecutable,
+    registrarEnvio: async (envio) => {
+      registrados.push(envio);
+      return `envio-${registrados.length}`;
+    },
+  };
+  const ejecutor: EjecutorCodigo = {
+    ejecutar: async (envio) => {
+      llamadas.push(envio);
+      return (
+        resultado ?? { tipo: 'ejecutado', casos: envio.casos.map((c, i) => (i === 0 ? caso('3') : caso(c.salidaEsperada))) }
+      );
+    },
+  };
+  const dependencias = { repositorioPresentacion, repositorioEnvios, ejecutor, reloj: en(segundos) };
+  return { dependencias, llamadas, registrados, finalizadas, buscarPreguntaEjecutable };
+}
+
+const solicitud = (extra: Partial<SolicitudCodigo> = {}): SolicitudCodigo => ({
+  idAsignacion, idCandidato, idPregunta, idLenguaje: Lenguaje.Python, codigo: 'print(3)', ...extra,
+});
+
+describe('HU-R1-011 · Ejecución exitosa', () => {
+  it('ejecuta solo los casos visibles y muestra entrada, esperada, obtenida y si fue exitoso', async () => {
+    const { dependencias, llamadas, registrados } = entorno();
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toEqual({ codigo: 'print(3)', lenguaje: Lenguaje.Python, casos: [{ entrada: '1 2', salidaEsperada: '3' }] });
+    expect(r).toEqual({
+      compilacionExitosa: true,
+      estado: 'Calificado',
+      casos: [{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '3', exitoso: true }],
+    });
+    expect(JSON.stringify(r)).not.toContain('SECRETO');
+    expect(registrados).toEqual([]);
+  });
+  it('un caso con salida distinta se informa como no exitoso', async () => {
+    const { dependencias } = entorno({ resultado: { tipo: 'ejecutado', casos: [caso('4')] } });
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(r.casos).toEqual([{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '4', exitoso: false }]);
+  });
+});
+
+describe('HU-R1-011 · Error de compilación', () => {
+  it('muestra Error de compilación con el mensaje', async () => {
+    const { dependencias } = entorno({ resultado: { tipo: 'errorCompilacion', mensaje: 'línea 3: ; esperado' } });
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(r).toEqual({ compilacionExitosa: false, estado: 'Error de compilación', mensajeError: 'línea 3: ; esperado', casos: [] });
+  });
+});
+
+describe('HU-R1-011 · Error en tiempo de ejecución', () => {
+  it('muestra el error generado por la ejecución', async () => {
+    const { dependencias } = entorno({
+      resultado: { tipo: 'ejecutado', casos: [{ salidaObtenida: '', error: 'ZeroDivisionError', tiempoMs: 2, terminacion: 'errorEjecucion' }] },
+    });
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(r.compilacionExitosa).toBe(true);
+    expect(r.casos).toEqual([{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '', exitoso: false, error: 'ZeroDivisionError' }]);
+  });
+});
+
+describe('HU-R1-011 · Tiempo de ejecución excedido', () => {
+  it('informa que se excedió el tiempo permitido', async () => {
+    const { dependencias } = entorno({
+      resultado: { tipo: 'ejecutado', casos: [{ salidaObtenida: '', tiempoMs: 5000, terminacion: 'tiempoExcedido' }] },
+    });
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(r.estado).toBe('Tiempo excedido');
+    expect(r.casos[0]?.exitoso).toBe(false);
+  });
+});
+
+describe('HU-R1-011 · Código vacío', () => {
+  it.each(['', '   ', '\n\t  \n'])('impide la ejecución con el código %j', async (codigo) => {
+    const { dependencias, llamadas } = entorno();
+    await expect(ejecutarCodigo(solicitud({ codigo }), dependencias)).rejects.toBeInstanceOf(CodigoVacio);
+    expect(llamadas).toEqual([]);
+  });
+  it('exige el código y el lenguaje', async () => {
+    const { dependencias } = entorno();
+    await expect(ejecutarCodigo(solicitud({ codigo: undefined }), dependencias)).rejects.toMatchObject({
+      camposFaltantes: ['codigo'],
+    });
+    await expect(ejecutarCodigo(solicitud({ idLenguaje: undefined }), dependencias)).rejects.toBeInstanceOf(CamposObligatorios);
+    await expect(ejecutarCodigo(solicitud({ idLenguaje: Number.NaN }), dependencias)).rejects.toMatchObject({
+      camposFaltantes: ['idLenguaje'],
+    });
+  });
+});
+
+describe('HU-R1-011 · Selección de lenguaje', () => {
+  it('rechaza un lenguaje no permitido para la pregunta sin ejecutar', async () => {
+    const { dependencias, llamadas } = entorno();
+    await expect(ejecutarCodigo(solicitud({ idLenguaje: Lenguaje.Java }), dependencias)).rejects.toBeInstanceOf(
+      LenguajeNoPermitidoEnPregunta,
+    );
+    await expect(ejecutarCodigo(solicitud({ idLenguaje: 99 }), dependencias)).rejects.toBeInstanceOf(LenguajeNoPermitidoEnPregunta);
+    expect(llamadas).toEqual([]);
+  });
+});
+
+describe('HU-R1-011 · Límite de tamaño del código', () => {
+  it('acepta exactamente el máximo de caracteres', async () => {
+    const { dependencias, llamadas } = entorno();
+    await ejecutarCodigo(solicitud({ codigo: 'a'.repeat(MAXIMO_CARACTERES_CODIGO) }), dependencias);
+    expect(llamadas).toHaveLength(1);
+  });
+  it('rechaza un carácter más del máximo antes de ejecutar', async () => {
+    const { dependencias, llamadas, buscarPreguntaEjecutable } = entorno();
+    await expect(
+      ejecutarCodigo(solicitud({ codigo: 'a'.repeat(MAXIMO_CARACTERES_CODIGO + 1) }), dependencias),
+    ).rejects.toBeInstanceOf(CodigoDemasiadoLargo);
+    expect(llamadas).toEqual([]);
+    expect(buscarPreguntaEjecutable).not.toHaveBeenCalled();
+  });
+});
+
+describe('HU-R1-011 · Propiedad, pertenencia y tiempo', () => {
+  it('una asignación ajena se trata como inexistente', async () => {
+    const { dependencias, llamadas } = entorno({ propietario: 'otro' });
+    await expect(ejecutarCodigo(solicitud(), dependencias)).rejects.toBeInstanceOf(AsignacionNoEncontrada);
+    expect(llamadas).toEqual([]);
+  });
+  it('una pregunta que no es del assessment se trata como inexistente', async () => {
+    const { dependencias, llamadas } = entorno();
+    await expect(
+      ejecutarCodigo(solicitud({ idPregunta: '11111111-1111-4111-8111-111111111111' }), dependencias),
+    ).rejects.toBeInstanceOf(PreguntaNoEncontradaEnAsignacion);
+    expect(llamadas).toEqual([]);
+  });
+  it('rechaza identificadores que no son UUID', async () => {
+    const { dependencias } = entorno();
+    await expect(ejecutarCodigo(solicitud({ idPregunta: 'x' }), dependencias)).rejects.toBeInstanceOf(IdentificadorInvalido);
+    await expect(ejecutarCodigo(solicitud({ idAsignacion: 'x' }), dependencias)).rejects.toBeInstanceOf(IdentificadorInvalido);
+  });
+  it('con el tiempo agotado rechaza, finaliza el assessment y no ejecuta', async () => {
+    const { dependencias, llamadas, finalizadas } = entorno({ segundos: 1800 });
+    await expect(ejecutarCodigo(solicitud(), dependencias)).rejects.toBeInstanceOf(TiempoAgotado);
+    expect(finalizadas).toEqual([idAsignacion]);
+    expect(llamadas).toEqual([]);
+  });
+  it('con el assessment no iniciado o finalizado rechaza sin ejecutar', async () => {
+    const pendiente = entorno({ idEstado: 1 });
+    await expect(ejecutarCodigo(solicitud(), pendiente.dependencias)).rejects.toBeInstanceOf(AssessmentNoIniciado);
+    const finalizado = entorno({ idEstado: 3 });
+    await expect(ejecutarCodigo(solicitud(), finalizado.dependencias)).rejects.toBeInstanceOf(AssessmentFinalizado);
+    expect(pendiente.llamadas.concat(finalizado.llamadas)).toEqual([]);
+  });
+});
+
+describe('HU-R1-012 · Envío y calificación', () => {
+  it('ejecuta los casos visibles y ocultos, registra el envío y actualiza el puntaje acumulado', async () => {
+    const { dependencias, llamadas, registrados } = entorno({
+      resultado: { tipo: 'ejecutado', casos: [caso('3'), caso('SECRETO-ESPERADA-1'), caso('mal', { error: 'fallo', terminacion: 'errorEjecucion' })] },
+    });
+    const r = await enviarRespuesta(solicitud(), dependencias);
+    expect(llamadas[0]?.casos).toHaveLength(3);
+    expect(registrados).toHaveLength(1);
+    expect(registrados[0]).toEqual({
+      idAsignacion,
+      idPregunta,
+      idLenguaje: Lenguaje.Python,
+      idEstado: EstadoEnvio.Calificado,
+      codigoFuente: 'print(3)',
+      salidaCompilacion: null,
+      casosExitosos: 2,
+      casosTotales: 3,
+      puntajeObtenido: (10 * 2) / 3,
+      resultados: [
+        { idCaso: 'c1', exitoso: true, salidaObtenida: '3', error: null, tiempoMs: 4 },
+        { idCaso: 'c2', exitoso: true, salidaObtenida: 'SECRETO-ESPERADA-1', error: null, tiempoMs: 4 },
+        { idCaso: 'c3', exitoso: false, salidaObtenida: 'mal', error: 'fallo', tiempoMs: 4 },
+      ],
+    });
+    expect(r).toMatchObject({
+      idEnvio: 'envio-1',
+      estado: 'Calificado',
+      porcentajeCasosExitosos: (2 / 3) * 100,
+      puntaje: (10 * 2) / 3,
+      preguntaCorrecta: false,
+      casosEjecutados: 3,
+      casosExitosos: 2,
+      casosFallidos: 1,
+      puntajeAcumulado: 8.5,
+    });
+  });
+});
+
+describe('HU-R1-012 · Resultado de casos ocultos', () => {
+  it('informa cuántos ocultos fueron exitosos sin mostrar su entrada ni su salida', async () => {
+    const { dependencias } = entorno({
+      resultado: { tipo: 'ejecutado', casos: [caso('3'), caso('SECRETO-ESPERADA-1'), caso('mal')] },
+    });
+    const r = await enviarRespuesta(solicitud(), dependencias);
+    expect(r.casosOcultos).toEqual({ total: 2, exitosos: 1 });
+    expect(r.casosVisibles).toEqual([{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '3', exitoso: true }]);
+    expect(JSON.stringify(r)).not.toContain('SECRETO');
+  });
+});
+
+describe('HU-R1-012 · Reenvío de respuesta', () => {
+  it('registra cada envío como un registro nuevo (RN-003, RN-011)', async () => {
+    const { dependencias, registrados } = entorno();
+    const primero = await enviarRespuesta(solicitud({ codigo: 'print(1)' }), dependencias);
+    const segundo = await enviarRespuesta(solicitud({ codigo: 'print(2)' }), dependencias);
+    expect(registrados.map((e) => e.codigoFuente)).toEqual(['print(1)', 'print(2)']);
+    expect(primero.idEnvio).not.toBe(segundo.idEnvio);
+  });
+});
+
+describe('HU-R1-012 · Envío con error de compilación', () => {
+  it('registra el envío con 0% de casos exitosos y muestra el error de compilación', async () => {
+    const { dependencias, registrados } = entorno({ resultado: { tipo: 'errorCompilacion', mensaje: 'línea 1: error' } });
+    const r = await enviarRespuesta(solicitud(), dependencias);
+    expect(registrados).toEqual([
+      {
+        idAsignacion, idPregunta, idLenguaje: Lenguaje.Python, idEstado: EstadoEnvio.ErrorCompilacion, codigoFuente: 'print(3)',
+        salidaCompilacion: 'línea 1: error', casosExitosos: 0, casosTotales: 3, puntajeObtenido: 0, resultados: [],
+      },
+    ]);
+    expect(r).toMatchObject({ estado: 'Error de compilación', mensajeError: 'línea 1: error', porcentajeCasosExitosos: 0, puntaje: 0 });
+  });
+});
+
+describe('HU-R1-012 · Estado del envío por límites', () => {
+  it('registra el estado Tiempo excedido cuando un caso excede el tiempo', async () => {
+    const { dependencias, registrados } = entorno({
+      resultado: { tipo: 'ejecutado', casos: [caso('3'), { salidaObtenida: '', tiempoMs: 5000, terminacion: 'tiempoExcedido' }, caso('x')] },
+    });
+    const r = await enviarRespuesta(solicitud(), dependencias);
+    expect(registrados[0]?.idEstado).toBe(EstadoEnvio.TiempoExcedido);
+    expect(r.estado).toBe('Tiempo excedido');
+  });
+});
+
+describe('HU-R1-012 · Validaciones previas al envío', () => {
+  it('no ejecuta ni registra con código vacío, lenguaje no permitido, pregunta ajena o tiempo agotado', async () => {
+    const base = entorno();
+    await expect(enviarRespuesta(solicitud({ codigo: ' ' }), base.dependencias)).rejects.toBeInstanceOf(CodigoVacio);
+    await expect(enviarRespuesta(solicitud({ idLenguaje: Lenguaje.Java }), base.dependencias)).rejects.toBeInstanceOf(
+      LenguajeNoPermitidoEnPregunta,
+    );
+    await expect(
+      enviarRespuesta(solicitud({ codigo: 'a'.repeat(MAXIMO_CARACTERES_CODIGO + 1) }), base.dependencias),
+    ).rejects.toBeInstanceOf(CodigoDemasiadoLargo);
+    await expect(
+      enviarRespuesta(solicitud({ idPregunta: '11111111-1111-4111-8111-111111111111' }), base.dependencias),
+    ).rejects.toBeInstanceOf(PreguntaNoEncontradaEnAsignacion);
+    const vencido = entorno({ segundos: 1800 });
+    await expect(enviarRespuesta(solicitud(), vencido.dependencias)).rejects.toBeInstanceOf(TiempoAgotado);
+    expect(base.llamadas.concat(vencido.llamadas)).toEqual([]);
+    expect(base.registrados.concat(vencido.registrados)).toEqual([]);
+  });
+});

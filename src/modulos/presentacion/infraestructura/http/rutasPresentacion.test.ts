@@ -5,7 +5,8 @@ import { crearApp } from '../../../../app.js';
 import type { HasheadorClave, RepositorioUsuarios } from '../../../autenticacion/aplicacion/puertos.js';
 import { Rol, type IdRol } from '../../../autenticacion/dominio/roles.js';
 import { EmisorJwt } from '../../../autenticacion/infraestructura/emisorJwt.js';
-import type { AsignacionCandidato, RepositorioPresentacion } from '../../aplicacion/puertos.js';
+import type { EjecutorCodigo, EnvioEjecutable, ResultadoEjecucion } from '../../../calificacion/aplicacion/ejecutorCodigo.js';
+import type { AsignacionCandidato, EnvioARegistrar, PreguntaEjecutable, RepositorioEnvios, RepositorioPresentacion } from '../../aplicacion/puertos.js';
 
 const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
 const emisor = new EmisorJwt({ llave, reloj: () => new Date('2030-01-01T10:00:00Z') });
@@ -27,8 +28,8 @@ afterEach(async () => {
 });
 
 /** La asignación pertenece a candidatoA. */
-async function levantar(opciones: { idEstado?: number; segundos?: number; falla?: Error } = {}) {
-  const { idEstado = 2, segundos = 600, falla } = opciones;
+async function levantar(opciones: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion } = {}) {
+  const { idEstado = 2, segundos = 600, falla, resultado } = opciones;
   const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio };
   const consultasListado: string[] = [];
   const repositorioPresentacion: RepositorioPresentacion = {
@@ -64,15 +65,40 @@ async function levantar(opciones: { idEstado?: number; segundos?: number; falla?
       estado.idEstado = 3;
     },
   };
+  const idPregunta = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+  const pregunta: PreguntaEjecutable = {
+    id: idPregunta,
+    puntaje: 10,
+    lenguajesPermitidos: [2, 3],
+    casos: [
+      { id: 'c1', entrada: '1 2', salidaEsperada: '3', esOculto: false },
+      { id: 'c2', entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
+    ],
+  };
+  const registrados: EnvioARegistrar[] = [];
+  const ejecuciones: EnvioEjecutable[] = [];
+  const repositorioEnvios: RepositorioEnvios = {
+    buscarPreguntaEjecutable: async (id, idCandidato, p) => (id === idAsignacion && idCandidato === candidatoA && p === idPregunta ? pregunta : null),
+    registrarEnvio: async (envio) => {
+      registrados.push(envio);
+      return 'envio-1';
+    },
+  };
+  const ejecutor: EjecutorCodigo = {
+    ejecutar: async (envio) => {
+      ejecuciones.push(envio);
+      return resultado ?? { tipo: 'ejecutado', casos: envio.casos.map((c) => ({ salidaObtenida: c.salidaEsperada, tiempoMs: 1, terminacion: 'normal' })) };
+    },
+  };
   const app = crearApp({
-    repositorioUsuarios, hasheador, emisorToken: emisor, repositorioPresentacion,
+    repositorioUsuarios, hasheador, emisorToken: emisor, repositorioPresentacion, repositorioEnvios, ejecutor,
     reloj: () => new Date(inicio.getTime() + segundos * 1000),
   });
   const servidor = await new Promise<Server>((resolver) => {
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
   servidores.push(servidor);
-  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasListado };
+  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasListado, registrados, ejecuciones, idPregunta };
 }
 
 const tokenDe = (rol: IdRol, sub = candidatoA) => emisor.emitir({ sub, rol });
@@ -206,5 +232,135 @@ describe('HU-R1-010 · Tiempo agotado (HTTP)', () => {
     expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASSESSMENT_FINALIZADO');
     const listado = await pedir(`${base}/asignaciones`, 'GET', token);
     expect(((await listado.json()) as { asignaciones: Array<{ estado: string }> }).asignaciones[0]!.estado).toBe('Finalizada');
+  });
+});
+
+const cuerpoCodigo = { idLenguaje: 3, codigo: 'print(3)' };
+async function publicar(url: string, cuerpo: unknown, token?: string): Promise<Response> {
+  const cabeceras: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token !== undefined) cabeceras['Authorization'] = `Bearer ${token}`;
+  return fetch(url, { method: 'POST', headers: cabeceras, body: JSON.stringify(cuerpo) });
+}
+const rutaAccion = (base: string, accion: 'ejecutar' | 'enviar', idPregunta: string, id = idAsignacion) =>
+  `${base}/asignaciones/${id}/preguntas/${idPregunta}/${accion}`;
+const codigoDe = async (r: Response) => ((await r.json()) as { codigo: string }).codigo;
+
+describe('HU-R1-011 · Ejecutar código (HTTP)', () => {
+  it('responde 200 con los casos visibles, sin persistir ni mostrar ocultos', async () => {
+    const { base, idPregunta, registrados, ejecuciones } = await levantar();
+    const respuesta = await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    const texto = await respuesta.text();
+    expect(texto).not.toContain('SECRETO');
+    expect(JSON.parse(texto)).toEqual({
+      compilacionExitosa: true,
+      estado: 'Calificado',
+      casos: [{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '3', exitoso: true }],
+    });
+    expect(registrados).toEqual([]);
+    expect(ejecuciones).toHaveLength(1);
+  });
+  it('muestra el error de compilación', async () => {
+    const { base, idPregunta } = await levantar({ resultado: { tipo: 'errorCompilacion', mensaje: 'línea 2: error' } });
+    const respuesta = await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toMatchObject({ compilacionExitosa: false, estado: 'Error de compilación', mensajeError: 'línea 2: error' });
+  });
+  it('responde 400 CODIGO_VACIO con el editor vacío y 400 CAMPOS_OBLIGATORIOS sin cuerpo', async () => {
+    const { base, idPregunta, ejecuciones } = await levantar();
+    const token = await tokenDe(Rol.Candidato);
+    const vacio = await publicar(rutaAccion(base, 'ejecutar', idPregunta), { idLenguaje: 3, codigo: '  ' }, token);
+    expect([vacio.status, await codigoDe(vacio)]).toEqual([400, 'CODIGO_VACIO']);
+    const sinCuerpo = await publicar(rutaAccion(base, 'ejecutar', idPregunta), undefined, token);
+    expect([sinCuerpo.status, await codigoDe(sinCuerpo)]).toEqual([400, 'CAMPOS_OBLIGATORIOS']);
+    expect(ejecuciones).toEqual([]);
+  });
+  it('responde 400 LENGUAJE_NO_PERMITIDO_EN_PREGUNTA con un lenguaje no permitido', async () => {
+    const { base, idPregunta } = await levantar();
+    const respuesta = await publicar(rutaAccion(base, 'ejecutar', idPregunta), { idLenguaje: 1, codigo: 'x' }, await tokenDe(Rol.Candidato));
+    expect([respuesta.status, await codigoDe(respuesta)]).toEqual([400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA']);
+  });
+  it('responde 400 con identificadores que no son UUID', async () => {
+    const { base, idPregunta } = await levantar();
+    const token = await tokenDe(Rol.Candidato);
+    const preguntaMala = await publicar(rutaAccion(base, 'ejecutar', 'no-es-uuid'), cuerpoCodigo, token);
+    const asignacionMala = await publicar(rutaAccion(base, 'ejecutar', idPregunta, 'no-es-uuid'), cuerpoCodigo, token);
+    expect([preguntaMala.status, asignacionMala.status]).toEqual([400, 400]);
+    expect(await codigoDe(preguntaMala)).toBe('IDENTIFICADOR_INVALIDO');
+  });
+  it('responde 404 con una asignación ajena y con una pregunta que no es del assessment', async () => {
+    const { base, idPregunta } = await levantar();
+    const ajena = await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato, candidatoB));
+    expect([ajena.status, await codigoDe(ajena)]).toEqual([404, 'ASIGNACION_NO_ENCONTRADA']);
+    const otraPregunta = await publicar(
+      rutaAccion(base, 'ejecutar', '11111111-1111-4111-8111-111111111111'), cuerpoCodigo, await tokenDe(Rol.Candidato),
+    );
+    expect([otraPregunta.status, await codigoDe(otraPregunta)]).toEqual([404, 'PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION']);
+  });
+  it('responde 409 TIEMPO_AGOTADO fuera de tiempo, y los errores de estado que corresponden', async () => {
+    const vencido = await levantar({ segundos: 1800 });
+    const r1 = await publicar(rutaAccion(vencido.base, 'ejecutar', vencido.idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect([r1.status, await codigoDe(r1)]).toEqual([409, 'TIEMPO_AGOTADO']);
+    const pendiente = await levantar({ idEstado: 1 });
+    const r2 = await publicar(rutaAccion(pendiente.base, 'ejecutar', pendiente.idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect([r2.status, await codigoDe(r2)]).toEqual([409, 'ASSESSMENT_NO_INICIADO']);
+    const finalizado = await levantar({ idEstado: 3 });
+    const r3 = await publicar(rutaAccion(finalizado.base, 'ejecutar', finalizado.idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect([r3.status, await codigoDe(r3)]).toEqual([409, 'ASSESSMENT_FINALIZADO']);
+  });
+  it('responde 401 sin token y 403 a un administrador', async () => {
+    const { base, idPregunta } = await levantar();
+    expect((await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo)).status).toBe(401);
+    expect((await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Administrador))).status).toBe(403);
+  });
+});
+
+describe('HU-R1-012 · Enviar respuesta (HTTP)', () => {
+  it('responde 200 con el resultado, registra el envío y no expone los casos ocultos', async () => {
+    const { base, idPregunta, registrados } = await levantar();
+    const respuesta = await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    const texto = await respuesta.text();
+    expect(texto).not.toContain('SECRETO');
+    expect(JSON.parse(texto)).toMatchObject({
+      idEnvio: 'envio-1',
+      estado: 'Calificado',
+      porcentajeCasosExitosos: 100,
+      puntaje: 10,
+      preguntaCorrecta: true,
+      casosEjecutados: 2,
+      casosExitosos: 2,
+      casosFallidos: 0,
+      casosOcultos: { total: 1, exitosos: 1 },
+      puntajeAcumulado: 0,
+    });
+    expect(registrados).toHaveLength(1);
+    expect(registrados[0]).toMatchObject({ idAsignacion, idLenguaje: 3, codigoFuente: 'print(3)', casosTotales: 2 });
+  });
+  it('un reenvío registra otro envío', async () => {
+    const { base, idPregunta, registrados } = await levantar();
+    const token = await tokenDe(Rol.Candidato);
+    await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo, token);
+    await publicar(rutaAccion(base, 'enviar', idPregunta), { idLenguaje: 2, codigo: 'console.log(3)' }, token);
+    expect(registrados.map((e) => e.codigoFuente)).toEqual(['print(3)', 'console.log(3)']);
+  });
+  it('responde 409 TIEMPO_AGOTADO sin registrar y 404 con una asignación ajena', async () => {
+    const vencido = await levantar({ segundos: 1800 });
+    const r1 = await publicar(rutaAccion(vencido.base, 'enviar', vencido.idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato));
+    expect([r1.status, await codigoDe(r1)]).toEqual([409, 'TIEMPO_AGOTADO']);
+    expect(vencido.registrados).toEqual([]);
+    const { base, idPregunta } = await levantar();
+    const r2 = await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo, await tokenDe(Rol.Candidato, candidatoB));
+    expect(r2.status).toBe(404);
+  });
+  it('responde 400 CODIGO_VACIO, 413 CODIGO_DEMASIADO_LARGO y 401 sin token', async () => {
+    const { base, idPregunta, registrados } = await levantar();
+    const token = await tokenDe(Rol.Candidato);
+    const vacio = await publicar(rutaAccion(base, 'enviar', idPregunta), { idLenguaje: 3, codigo: '' }, token);
+    expect([vacio.status, await codigoDe(vacio)]).toEqual([400, 'CODIGO_VACIO']);
+    const largo = await publicar(rutaAccion(base, 'enviar', idPregunta), { idLenguaje: 3, codigo: 'a'.repeat(100_001) }, token);
+    expect(largo.status).toBe(413);
+    expect((await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo)).status).toBe(401);
+    expect(registrados).toEqual([]);
   });
 });

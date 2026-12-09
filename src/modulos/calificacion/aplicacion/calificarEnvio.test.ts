@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EstadoEnvio, Lenguaje } from '../dominio/catalogos.js';
 import { calificarEnvio } from './calificarEnvio.js';
-import type { EjecutorCodigo, EnvioEjecutable } from './ejecutorCodigo.js';
+import type { EjecutorCodigo, EnvioEjecutable, ResultadoCaso } from './ejecutorCodigo.js';
 
 describe('HU-R1-012 · Envío con error de compilación', () => {
   const ejecutorConErrorDeCompilacion: EjecutorCodigo = {
@@ -33,11 +33,11 @@ describe('HU-R1-012 · Envío con error de compilación', () => {
 
 type Terminacion = 'normal' | 'errorEjecucion' | 'tiempoExcedido' | 'memoriaExcedida';
 
-function resultadoCaso(salidaObtenida: string, terminacion: Terminacion = 'normal') {
+function resultadoCaso(salidaObtenida: string, terminacion: Terminacion = 'normal'): ResultadoCaso {
   return { salidaObtenida, tiempoMs: 1, terminacion };
 }
 
-function ejecutorConCasos(casos: ReturnType<typeof resultadoCaso>[]) {
+function ejecutorConCasos(casos: ResultadoCaso[]) {
   const llamadas: EnvioEjecutable[] = [];
   const ejecutor: EjecutorCodigo = {
     ejecutar: async (envio) => {
@@ -155,7 +155,9 @@ describe('HU-R1-012 · Resultado de casos ocultos', () => {
     const { ejecutor } = ejecutorConCasos(obtenidas);
     const r = await calificarEnvio(solicitudCon(casos), ejecutor);
     expect(r.casosVisibles).toHaveLength(1);
-    expect(JSON.stringify(r)).not.toContain('SECRETO');
+    // `resultadosCasos` es el registro interno para persistir; todo lo demás es lo que puede ver el candidato.
+    const { resultadosCasos: _interno, ...paraElCandidato } = r;
+    expect(JSON.stringify(paraElCandidato)).not.toContain('SECRETO');
   });
 });
 
@@ -215,5 +217,35 @@ describe('HU-R1-012 · Envío con error de compilación · Campos de detalle', (
     expect(r.casosVisibles).toEqual([]);
     expect(r.casosOcultos).toEqual({ total: 1, exitosos: 0 });
     expect(r.preguntaCorrecta).toBe(false);
+  });
+});
+
+describe('HU-R1-011 · Error en tiempo de ejecución', () => {
+  it('conserva el error generado por la ejecución en el caso visible', async () => {
+    const { ejecutor } = ejecutorConCasos([{ salidaObtenida: '', error: 'ZeroDivisionError', tiempoMs: 3, terminacion: 'errorEjecucion' }]);
+    const r = await calificarEnvio(solicitudCon([{ entrada: 'e1', salidaEsperada: 's1' }]), ejecutor);
+    expect(r.casosVisibles).toEqual([
+      { entrada: 'e1', salidaEsperada: 's1', salidaObtenida: '', exitoso: false, error: 'ZeroDivisionError' },
+    ]);
+  });
+});
+
+describe('HU-R1-012 · Resultado por caso para el registro del envío', () => {
+  it('devuelve el resultado de cada caso, ocultos incluidos, en el orden de la solicitud', async () => {
+    const { ejecutor } = ejecutorConCasos([
+      resultadoCaso('s1'),
+      { salidaObtenida: 'mal', error: 'fallo', tiempoMs: 7, terminacion: 'errorEjecucion' },
+    ]);
+    const r = await calificarEnvio(
+      solicitudCon([
+        { entrada: 'e1', salidaEsperada: 's1' },
+        { entrada: 'e2', salidaEsperada: 's2', esOculto: true },
+      ]),
+      ejecutor,
+    );
+    expect(r.resultadosCasos).toEqual([
+      { exitoso: true, salidaObtenida: 's1', tiempoMs: 1 },
+      { exitoso: false, salidaObtenida: 'mal', error: 'fallo', tiempoMs: 7 },
+    ]);
   });
 });

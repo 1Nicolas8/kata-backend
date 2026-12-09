@@ -1,6 +1,8 @@
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { EnvioARegistrar } from '../aplicacion/puertos.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from '../aplicacion/detalleAssessment.js';
+import { RepositorioEnviosPostgres } from './repositorioEnviosPostgres.js';
 import { RepositorioPresentacionPostgres } from './repositorioPresentacionPostgres.js';
 
 const urlBaseDatos = process.env['DATABASE_URL'];
@@ -9,6 +11,7 @@ const idInexistente = '00000000-0000-4000-8000-000000000000';
 
 let pool: pg.Pool;
 let repositorio: RepositorioPresentacionPostgres;
+let repositorioEnvios: RepositorioEnviosPostgres;
 let idAdmin: string;
 let contador = 0;
 
@@ -51,6 +54,7 @@ async function escenario(idEstado = 1): Promise<Escenario> {
          ($1, 'visible-in', 'visible-out', false, 1), ($1, 'SECRETO-ENTRADA', 'SECRETO-ESPERADA', true, 2)`,
       [idPregunta],
     );
+    await pool.query('INSERT INTO pregunta_lenguajes (id_pregunta, id_lenguaje) VALUES ($1, 2), ($1, 3)', [idPregunta]);
   }
   const idCandidato = await nuevoUsuario(2);
   const asignacion = await pool.query<{ id_asignacion: string }>(
@@ -83,6 +87,7 @@ beforeAll(async () => {
   }
   pool = new pg.Pool({ connectionString: urlBaseDatos });
   repositorio = new RepositorioPresentacionPostgres(pool);
+  repositorioEnvios = new RepositorioEnviosPostgres(pool);
   idAdmin = await nuevoUsuario(1);
 });
 
@@ -134,7 +139,7 @@ describe('HU-R1-009 · Persistencia del detalle en PostgreSQL', () => {
     const e = await escenario(2);
     await nuevoEnvio(e.idAsignacion, e.idsPreguntas[0]!, 10, '2030-01-01T10:05:00Z');
     await nuevoEnvio(e.idAsignacion, e.idsPreguntas[0]!, 4, '2030-01-01T10:10:00Z');
-    const preguntas = await repositorio.listarPreguntas(e.idAsignacion);
+    const preguntas = await repositorio.listarPreguntas(e.idAsignacion, e.idCandidato);
     expect(preguntas.map((p) => [p.orden, p.respondida, p.puntajeObtenido])).toEqual([
       [1, true, 4],
       [2, false, 0],
@@ -217,5 +222,128 @@ describe('HU-R1-010 · Finalización por tiempo agotado en PostgreSQL', () => {
     await repositorio.finalizar(e.idAsignacion, e.idCandidato, new Date());
     const fila = await pool.query('SELECT id_estado FROM asignaciones WHERE id_asignacion = $1', [e.idAsignacion]);
     expect(fila.rows[0].id_estado).toBe(1);
+  });
+});
+
+describe('HU-R1-006 · Defensa en profundidad de la consulta de preguntas en PostgreSQL', () => {
+  it('con casos ocultos en la base, listarPreguntas solo devuelve los visibles', async () => {
+    const e = await escenario(2);
+    const total = await pool.query<{ n: string }>(
+      'SELECT count(*) AS n FROM casos_prueba WHERE id_pregunta = $1 AND es_oculto',
+      [e.idsPreguntas[0]],
+    );
+    expect(Number(total.rows[0]!.n)).toBe(1);
+    const preguntas = await repositorio.listarPreguntas(e.idAsignacion, e.idCandidato);
+    expect(preguntas[0]!.casos).toEqual([{ entrada: 'visible-in', salidaEsperada: 'visible-out', esOculto: false }]);
+    expect(JSON.stringify(preguntas)).not.toContain('SECRETO');
+  });
+
+  it('con la asignación de otro candidato devuelve lista vacía', async () => {
+    const e = await escenario(2);
+    const otro = await nuevoUsuario(2);
+    expect(await repositorio.listarPreguntas(e.idAsignacion, otro)).toEqual([]);
+    expect(await repositorio.listarPreguntas(e.idAsignacion, e.idCandidato)).toHaveLength(2);
+  });
+});
+
+describe('HU-R1-011 · Pregunta ejecutable en PostgreSQL', () => {
+  it('devuelve lenguajes permitidos y todos los casos (visibles y ocultos) de una pregunta propia', async () => {
+    const e = await escenario(2);
+    const pregunta = await repositorioEnvios.buscarPreguntaEjecutable(e.idAsignacion, e.idCandidato, e.idsPreguntas[0]!);
+    expect(pregunta).toMatchObject({ id: e.idsPreguntas[0], puntaje: 10, lenguajesPermitidos: [2, 3] });
+    expect(pregunta!.casos.map(({ entrada, salidaEsperada, esOculto }) => [entrada, salidaEsperada, esOculto])).toEqual([
+      ['visible-in', 'visible-out', false],
+      ['SECRETO-ENTRADA', 'SECRETO-ESPERADA', true],
+    ]);
+    expect(pregunta!.casos.every((c) => typeof c.id === 'string' && c.id.length > 0)).toBe(true);
+  });
+
+  it('devuelve null con la asignación de otro candidato o con una pregunta de otro assessment', async () => {
+    const e = await escenario(2);
+    const otraEvaluacion = await escenario(2);
+    const otro = await nuevoUsuario(2);
+    expect(await repositorioEnvios.buscarPreguntaEjecutable(e.idAsignacion, otro, e.idsPreguntas[0]!)).toBeNull();
+    expect(await repositorioEnvios.buscarPreguntaEjecutable(e.idAsignacion, e.idCandidato, otraEvaluacion.idsPreguntas[0]!)).toBeNull();
+    expect(await repositorioEnvios.buscarPreguntaEjecutable(e.idAsignacion, e.idCandidato, idInexistente)).toBeNull();
+  });
+});
+
+describe('HU-R1-012 · Registro de envíos en PostgreSQL', () => {
+  async function casosDe(idPregunta: string): Promise<string[]> {
+    const { rows } = await pool.query<{ id_caso: string }>('SELECT id_caso FROM casos_prueba WHERE id_pregunta = $1 ORDER BY orden', [
+      idPregunta,
+    ]);
+    return rows.map((r) => r.id_caso);
+  }
+  const envioBase = (e: Escenario, codigoFuente: string, puntajeObtenido: number, resultados: EnvioARegistrar['resultados']): EnvioARegistrar => ({
+    idAsignacion: e.idAsignacion,
+    idPregunta: e.idsPreguntas[0]!,
+    idLenguaje: 3,
+    idEstado: 1,
+    codigoFuente,
+    salidaCompilacion: null,
+    casosExitosos: resultados.filter((r) => r.exitoso).length,
+    casosTotales: resultados.length,
+    puntajeObtenido,
+    resultados,
+  });
+
+  it('persiste el envío y el resultado de cada caso en una sola operación', async () => {
+    const e = await escenario(2);
+    const [visible, oculto] = await casosDe(e.idsPreguntas[0]!);
+    const idEnvio = await repositorioEnvios.registrarEnvio(
+      envioBase(e, 'print(1)', 5, [
+        { idCaso: visible!, exitoso: true, salidaObtenida: 'visible-out', error: null, tiempoMs: 12 },
+        { idCaso: oculto!, exitoso: false, salidaObtenida: 'mal', error: 'fallo', tiempoMs: 30 },
+      ]),
+    );
+    const envio = await pool.query('SELECT * FROM envios WHERE id_envio = $1', [idEnvio]);
+    expect(envio.rows[0]).toMatchObject({
+      id_asignacion: e.idAsignacion, id_pregunta: e.idsPreguntas[0], id_lenguaje: 3, id_estado: 1, codigo_fuente: 'print(1)',
+      salida_compilacion: null, casos_exitosos: 1, casos_totales: 2, puntaje_obtenido: '5.00',
+    });
+    const resultados = await pool.query(
+      'SELECT id_caso, exitoso, salida_obtenida, error, tiempo_ms FROM resultados_casos WHERE id_envio = $1 ORDER BY tiempo_ms',
+      [idEnvio],
+    );
+    expect(resultados.rows).toEqual([
+      { id_caso: visible, exitoso: true, salida_obtenida: 'visible-out', error: null, tiempo_ms: 12 },
+      { id_caso: oculto, exitoso: false, salida_obtenida: 'mal', error: 'fallo', tiempo_ms: 30 },
+    ]);
+  });
+
+  it('un envío con error de compilación se registra sin resultados por caso', async () => {
+    const e = await escenario(2);
+    const idEnvio = await repositorioEnvios.registrarEnvio({
+      ...envioBase(e, 'x(', 0, []), idEstado: 2, salidaCompilacion: 'error de sintaxis', casosTotales: 2,
+    });
+    const envio = await pool.query('SELECT id_estado, salida_compilacion, casos_exitosos, casos_totales FROM envios WHERE id_envio = $1', [idEnvio]);
+    expect(envio.rows[0]).toEqual({ id_estado: 2, salida_compilacion: 'error de sintaxis', casos_exitosos: 0, casos_totales: 2 });
+    const cantidad = await pool.query<{ n: string }>('SELECT count(*) AS n FROM resultados_casos WHERE id_envio = $1', [idEnvio]);
+    expect(Number(cantidad.rows[0]!.n)).toBe(0);
+  });
+
+  it('si falla el registro de un resultado no queda ningún envío (transacción)', async () => {
+    const e = await escenario(2);
+    await expect(
+      repositorioEnvios.registrarEnvio(
+        envioBase(e, 'print(1)', 5, [{ idCaso: idInexistente, exitoso: true, salidaObtenida: 'x', error: null, tiempoMs: 1 }]),
+      ),
+    ).rejects.toThrow();
+    const cantidad = await pool.query<{ n: string }>('SELECT count(*) AS n FROM envios WHERE id_asignacion = $1', [e.idAsignacion]);
+    expect(Number(cantidad.rows[0]!.n)).toBe(0);
+  });
+
+  it('RN-003 y RN-011: dos envíos a la misma pregunta quedan registrados y se califica el último', async () => {
+    const e = await escenario(2);
+    const [visible] = await casosDe(e.idsPreguntas[0]!);
+    const resultado = (exitoso: boolean) => [{ idCaso: visible!, exitoso, salidaObtenida: 'x', error: null, tiempoMs: 1 }];
+    const primero = await repositorioEnvios.registrarEnvio(envioBase(e, 'v1', 10, resultado(true)));
+    const segundo = await repositorioEnvios.registrarEnvio(envioBase(e, 'v2', 3, resultado(false)));
+    expect(segundo).not.toBe(primero);
+    const filas = await pool.query('SELECT codigo_fuente FROM envios WHERE id_asignacion = $1 ORDER BY fecha_envio', [e.idAsignacion]);
+    expect(filas.rows.map((f) => f.codigo_fuente)).toEqual(['v1', 'v2']);
+    const preguntas = await repositorio.listarPreguntas(e.idAsignacion, e.idCandidato);
+    expect(preguntas[0]).toMatchObject({ respondida: true, puntajeObtenido: 3 });
   });
 });

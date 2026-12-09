@@ -17,6 +17,12 @@ import {
   PreguntaNoEncontrada,
   TituloPreguntaInvalido,
 } from '../../../administracion/dominio/errores.js';
+import {
+  CodigoDemasiadoLargo,
+  CodigoVacio,
+  LenguajeNoPermitidoEnPregunta,
+  PreguntaNoEncontradaEnAsignacion,
+} from '../../../presentacion/dominio/errores.js';
 import { traducirError } from './traductorErrores.js';
 
 describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
@@ -35,6 +41,10 @@ describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
     [new AssessmentNoEncontrado(), 404, 'ASSESSMENT_NO_ENCONTRADO'],
     [new PreguntaNoEncontrada(), 404, 'PREGUNTA_NO_ENCONTRADA'],
     [new LimitePreguntasAlcanzado(3), 409, 'LIMITE_PREGUNTAS_ALCANZADO'],
+    [new PreguntaNoEncontradaEnAsignacion(), 404, 'PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION'],
+    [new LenguajeNoPermitidoEnPregunta(), 400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA'],
+    [new CodigoVacio(), 400, 'CODIGO_VACIO'],
+    [new CodigoDemasiadoLargo(100000), 413, 'CODIGO_DEMASIADO_LARGO'],
   ])('%o se traduce a %i %s', (error, estado, codigo) => {
     const respuesta = traducirError(error);
     expect(respuesta.estado).toBe(estado);
