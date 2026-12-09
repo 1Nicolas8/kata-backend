@@ -16,6 +16,10 @@ import {
   AsignacionNoEncontrada,
   AssessmentFinalizado,
   AssessmentNoIniciado,
+  CodigoDemasiadoLargo,
+  CodigoVacio,
+  LenguajeNoPermitidoEnPregunta,
+  PreguntaNoEncontradaEnAsignacion,
   TiempoAgotado,
 } from '../../../presentacion/dominio/errores.js';
 import {
@@ -74,6 +78,10 @@ export function traducirError(error: unknown): RespuestaError {
   if (error instanceof AssessmentFinalizado) return respuesta(409, 'ASSESSMENT_FINALIZADO', error);
   if (error instanceof AssessmentNoIniciado) return respuesta(409, 'ASSESSMENT_NO_INICIADO', error);
   if (error instanceof TiempoAgotado) return respuesta(409, 'TIEMPO_AGOTADO', error);
+  if (error instanceof PreguntaNoEncontradaEnAsignacion) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION', error);
+  if (error instanceof LenguajeNoPermitidoEnPregunta) return respuesta(400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA', error);
+  if (error instanceof CodigoVacio) return respuesta(400, 'CODIGO_VACIO', error);
+  if (error instanceof CodigoDemasiadoLargo) return respuesta(413, 'CODIGO_DEMASIADO_LARGO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
   if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);

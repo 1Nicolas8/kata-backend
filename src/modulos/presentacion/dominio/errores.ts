@@ -25,3 +25,31 @@ export class TiempoAgotado extends Error {
     this.name = 'TiempoAgotado';
   }
 }
+
+export class PreguntaNoEncontradaEnAsignacion extends Error {
+  constructor() {
+    super('La pregunta indicada no pertenece al assessment.');
+    this.name = 'PreguntaNoEncontradaEnAsignacion';
+  }
+}
+
+export class LenguajeNoPermitidoEnPregunta extends Error {
+  constructor() {
+    super('El lenguaje seleccionado no está permitido para esta pregunta.');
+    this.name = 'LenguajeNoPermitidoEnPregunta';
+  }
+}
+
+export class CodigoVacio extends Error {
+  constructor() {
+    super('Debes escribir una solución antes de ejecutar o enviar.');
+    this.name = 'CodigoVacio';
+  }
+}
+
+export class CodigoDemasiadoLargo extends Error {
+  constructor(readonly maximoCaracteres: number) {
+    super(`El código supera el tamaño máximo permitido de ${maximoCaracteres} caracteres.`);
+    this.name = 'CodigoDemasiadoLargo';
+  }
+}

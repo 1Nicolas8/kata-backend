@@ -19,6 +19,15 @@ export interface CasoVisibleResultado {
   salidaEsperada: string;
   salidaObtenida: string;
   exitoso: boolean;
+  error?: string;
+}
+
+/** Resultado de cada caso en el mismo orden de `casosPrueba` (incluye los ocultos: solo para uso interno). */
+export interface ResultadoCasoCalificado {
+  exitoso: boolean;
+  salidaObtenida: string;
+  error?: string;
+  tiempoMs: number;
 }
 
 export interface ResultadoEnvio {
@@ -32,6 +41,7 @@ export interface ResultadoEnvio {
   casosFallidos: number;
   casosVisibles: CasoVisibleResultado[];
   casosOcultos: { total: number; exitosos: number };
+  resultadosCasos: ResultadoCasoCalificado[];
 }
 
 function determinarEstado(resultados: ResultadoCaso[]): IdEstadoEnvio {
@@ -69,10 +79,12 @@ export async function calificarEnvio(
       casosFallidos: 0,
       casosVisibles: [],
       casosOcultos: { total: casosPrueba.filter((c) => c.esOculto).length, exitosos: 0 },
+      resultadosCasos: [],
     };
   }
 
   const casosVisibles: CasoVisibleResultado[] = [];
+  const resultadosCasos: ResultadoCasoCalificado[] = [];
   let totalOcultos = 0;
   let exitososOcultos = 0;
   let exitosos = 0;
@@ -82,6 +94,12 @@ export async function calificarEnvio(
     const exitoso =
       obtenido?.terminacion === 'normal' && salidasCoinciden(salidaObtenida, caso.salidaEsperada);
     if (exitoso) exitosos++;
+    resultadosCasos.push({
+      exitoso,
+      salidaObtenida,
+      ...(obtenido?.error === undefined ? {} : { error: obtenido.error }),
+      tiempoMs: obtenido?.tiempoMs ?? 0,
+    });
     if (caso.esOculto) {
       totalOcultos++;
       if (exitoso) exitososOcultos++;
@@ -91,6 +109,7 @@ export async function calificarEnvio(
         salidaEsperada: caso.salidaEsperada,
         salidaObtenida,
         exitoso,
+        ...(obtenido?.error === undefined ? {} : { error: obtenido.error }),
       });
     }
   });
@@ -111,5 +130,6 @@ export async function calificarEnvio(
     casosFallidos: total - exitosos,
     casosVisibles,
     casosOcultos: { total: totalOcultos, exitosos: exitososOcultos },
+    resultadosCasos,
   };
 }

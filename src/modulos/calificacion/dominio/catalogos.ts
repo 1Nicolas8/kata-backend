@@ -13,3 +13,10 @@ export const Lenguaje = {
 
 export type IdEstadoEnvio = (typeof EstadoEnvio)[keyof typeof EstadoEnvio];
 export type IdLenguaje = (typeof Lenguaje)[keyof typeof Lenguaje];
+
+export const nombresEstadoEnvio: Readonly<Record<IdEstadoEnvio, string>> = {
+  [EstadoEnvio.Calificado]: 'Calificado',
+  [EstadoEnvio.ErrorCompilacion]: 'Error de compilación',
+  [EstadoEnvio.TiempoExcedido]: 'Tiempo excedido',
+  [EstadoEnvio.MemoriaExcedida]: 'Memoria excedida',
+};

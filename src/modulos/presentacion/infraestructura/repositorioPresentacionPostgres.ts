@@ -57,7 +57,7 @@ export class RepositorioPresentacionPostgres implements RepositorioPresentacion 
     return rows[0] === undefined ? null : aAsignacion(rows[0]);
   }
 
-  async listarPreguntas(idAsignacion: string): Promise<PreguntaAsignada[]> {
+  async listarPreguntas(idAsignacion: string, idCandidato: string): Promise<PreguntaAsignada[]> {
     const { rows } = await this.pool.query<{
       id_pregunta: string;
       orden: number;
@@ -73,16 +73,16 @@ export class RepositorioPresentacionPostgres implements RepositorioPresentacion 
               COALESCE(u.puntaje_obtenido, 0) AS puntaje_obtenido,
               COALESCE((SELECT json_agg(json_build_object('entrada', c.entrada, 'salidaEsperada', c.salida_esperada,
                                                            'esOculto', c.es_oculto) ORDER BY c.orden)
-                          FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta), '[]'::json) AS casos
+                          FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND NOT c.es_oculto), '[]'::json) AS casos
          FROM asignaciones a
          JOIN preguntas p ON p.id_evaluacion = a.id_evaluacion
          LEFT JOIN LATERAL (
               SELECT v.id_envio, v.puntaje_obtenido FROM envios v
                WHERE v.id_asignacion = a.id_asignacion AND v.id_pregunta = p.id_pregunta
                ORDER BY v.fecha_envio DESC, v.id_envio DESC LIMIT 1) u ON true
-        WHERE a.id_asignacion = $1
+        WHERE a.id_asignacion = $1 AND a.id_candidato = $2
         ORDER BY p.orden`,
-      [idAsignacion],
+      [idAsignacion, idCandidato],
     );
     return rows.map((f) => ({
       id: f.id_pregunta,

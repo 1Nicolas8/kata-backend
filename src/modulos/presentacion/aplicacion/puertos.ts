@@ -28,7 +28,7 @@ export interface PreguntaAsignada {
 export interface RepositorioPresentacion {
   listarAsignaciones(idCandidato: string): Promise<AsignacionCandidato[]>;
   buscarAsignacion(idAsignacion: string, idCandidato: string): Promise<AsignacionCandidato | null>;
-  listarPreguntas(idAsignacion: string): Promise<PreguntaAsignada[]>;
+  listarPreguntas(idAsignacion: string, idCandidato: string): Promise<PreguntaAsignada[]>;
   /** Registra la hora de inicio y pasa a En curso solo si la asignación sigue Pendiente. */
   iniciar(idAsignacion: string, idCandidato: string, ahora: Date): Promise<void>;
   /** Pasa a Finalizada solo si la asignación está En curso. */
@@ -36,3 +36,45 @@ export interface RepositorioPresentacion {
 }
 
 export type Reloj = () => Date;
+
+export interface CasoEjecutable {
+  id: string;
+  entrada: string;
+  salidaEsperada: string;
+  esOculto: boolean;
+}
+
+export interface PreguntaEjecutable {
+  id: string;
+  puntaje: number;
+  lenguajesPermitidos: readonly number[];
+  casos: readonly CasoEjecutable[];
+}
+
+export interface ResultadoCasoARegistrar {
+  idCaso: string;
+  exitoso: boolean;
+  salidaObtenida: string | null;
+  error: string | null;
+  tiempoMs: number | null;
+}
+
+export interface EnvioARegistrar {
+  idAsignacion: string;
+  idPregunta: string;
+  idLenguaje: number;
+  idEstado: number;
+  codigoFuente: string;
+  salidaCompilacion: string | null;
+  casosExitosos: number;
+  casosTotales: number;
+  puntajeObtenido: number;
+  resultados: readonly ResultadoCasoARegistrar[];
+}
+
+export interface RepositorioEnvios {
+  /** Devuelve la pregunta con todos sus casos solo si pertenece al assessment de una asignación del candidato. */
+  buscarPreguntaEjecutable(idAsignacion: string, idCandidato: string, idPregunta: string): Promise<PreguntaEjecutable | null>;
+  /** Inserta el envío y sus resultados por caso en una sola transacción y devuelve el id del envío. */
+  registrarEnvio(envio: EnvioARegistrar): Promise<string>;
+}

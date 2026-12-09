@@ -73,7 +73,7 @@ async function armarDetalle(
     await finalizarPorTiempo(asignacion, fechaInicio, solicitud.idCandidato, repositorioPresentacion);
     throw new AssessmentFinalizado();
   }
-  const preguntas = await repositorioPresentacion.listarPreguntas(asignacion.id);
+  const preguntas = await repositorioPresentacion.listarPreguntas(asignacion.id, solicitud.idCandidato);
   return {
     id: asignacion.id,
     nombre: asignacion.nombre,

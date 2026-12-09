@@ -1,15 +1,21 @@
-import { Router } from 'express';
+import { type Request, Router } from 'express';
 import type { EmisorToken } from '../../../autenticacion/aplicacion/puertos.js';
 import { Rol } from '../../../autenticacion/dominio/roles.js';
 import { crearMiddlewareAutenticacion } from '../../../autenticacion/infraestructura/http/middlewareAutenticacion.js';
 import { exigirRol } from '../../../autenticacion/infraestructura/http/middlewareRol.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from '../../aplicacion/detalleAssessment.js';
+import { leerNumero, leerTexto } from '../../../administracion/infraestructura/http/lecturaCuerpo.js';
+import { ejecutarCodigo, type DependenciasCodigo } from '../../aplicacion/ejecutarCodigo.js';
+import { enviarRespuesta } from '../../aplicacion/enviarRespuesta.js';
 import { listarAsignaciones } from '../../aplicacion/listarAsignaciones.js';
-import type { Reloj, RepositorioPresentacion } from '../../aplicacion/puertos.js';
+import type { EjecutorCodigo } from '../../../calificacion/aplicacion/ejecutorCodigo.js';
+import type { Reloj, RepositorioEnvios, RepositorioPresentacion } from '../../aplicacion/puertos.js';
 
 export interface DependenciasRutasPresentacion {
   emisorToken: EmisorToken;
   repositorioPresentacion?: RepositorioPresentacion;
+  repositorioEnvios?: RepositorioEnvios;
+  ejecutor?: EjecutorCodigo;
   reloj?: Reloj;
 }
 
@@ -49,5 +55,30 @@ export function crearRutasPresentacion(dependencias: DependenciasRutasPresentaci
       next(error);
     }
   });
+  const { repositorioEnvios, ejecutor } = dependencias;
+  if (repositorioEnvios !== undefined && ejecutor !== undefined) {
+    const dependenciasCodigo: DependenciasCodigo = { repositorioPresentacion, repositorioEnvios, ejecutor, reloj };
+    const solicitudCodigo = (req: Request) => ({
+      idAsignacion: String(req.params['idAsignacion']),
+      idPregunta: String(req.params['idPregunta']),
+      idCandidato: req.sesion!.sub,
+      idLenguaje: leerNumero(req.body, 'idLenguaje'),
+      codigo: leerTexto(req.body, 'codigo'),
+    });
+    router.post('/asignaciones/:idAsignacion/preguntas/:idPregunta/ejecutar', ...protecciones, async (req, res, next) => {
+      try {
+        res.json(await ejecutarCodigo(solicitudCodigo(req), dependenciasCodigo));
+      } catch (error) {
+        next(error);
+      }
+    });
+    router.post('/asignaciones/:idAsignacion/preguntas/:idPregunta/enviar', ...protecciones, async (req, res, next) => {
+      try {
+        res.json(await enviarRespuesta(solicitudCodigo(req), dependenciasCodigo));
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   return router;
 }

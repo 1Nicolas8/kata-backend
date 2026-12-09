@@ -6,10 +6,24 @@ import { RepositorioAsignacionesPostgres } from './modulos/administracion/infrae
 import { RepositorioAssessmentsPostgres } from './modulos/administracion/infraestructura/repositorioAssessmentsPostgres.js';
 import { RepositorioCasosPruebaPostgres } from './modulos/administracion/infraestructura/repositorioCasosPruebaPostgres.js';
 import { RepositorioPreguntasPostgres } from './modulos/administracion/infraestructura/repositorioPreguntasPostgres.js';
+import { EjecutorLimitado } from './modulos/calificacion/aplicacion/ejecutorLimitado.js';
+import { Lenguaje } from './modulos/calificacion/dominio/catalogos.js';
+import { EjecutorDocker, type OpcionesEjecutorDocker } from './modulos/calificacion/infraestructura/ejecutorDocker.js';
+import { RepositorioEnviosPostgres } from './modulos/presentacion/infraestructura/repositorioEnviosPostgres.js';
 import { RepositorioPresentacionPostgres } from './modulos/presentacion/infraestructura/repositorioPresentacionPostgres.js';
 import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
 import { HasheadorBcrypt } from './modulos/autenticacion/infraestructura/hasheadorBcrypt.js';
 import { RepositorioUsuariosPostgres } from './modulos/autenticacion/infraestructura/repositorioUsuariosPostgres.js';
+
+// Límites iniciales del sandbox (se ajustan midiendo): 5 s por caso; Java necesita más memoria y procesos.
+const opcionesSandbox: OpcionesEjecutorDocker = {
+  tiempoMaximoPorCasoMs: 5000,
+  limitesPorLenguaje: {
+    [Lenguaje.Java]: { memoriaMb: 512, procesos: 128 },
+    [Lenguaje.JavaScript]: { memoriaMb: 256, procesos: 64 },
+    [Lenguaje.Python]: { memoriaMb: 256, procesos: 64 },
+  },
+};
 
 function arrancar(): void {
   const configuracion = leerConfiguracionServidor(process.env);
@@ -21,6 +35,8 @@ function arrancar(): void {
     repositorioCasosPrueba: new RepositorioCasosPruebaPostgres(pool),
     repositorioAsignaciones: new RepositorioAsignacionesPostgres(pool),
     repositorioPresentacion: new RepositorioPresentacionPostgres(pool),
+    repositorioEnvios: new RepositorioEnviosPostgres(pool),
+    ejecutor: new EjecutorLimitado(new EjecutorDocker(opcionesSandbox)),
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),
   });
