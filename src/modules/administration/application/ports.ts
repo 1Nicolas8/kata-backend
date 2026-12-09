@@ -234,6 +234,8 @@ export interface ResultadoAsignacionFila {
   tiempoLimiteMin: number;
   puntajeObtenido: number;
   puntajeMaximo: number;
+  fechaAceptacionGrabacion: Date | null;
+  urlGrabacion: string | null;
 }
 
 export interface ResultadoPreguntaFila {

@@ -1495,6 +1495,112 @@ paths:
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
         "500":
           $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/configuracion-grabacion:
+    get:
+      operationId: obtenerConfiguracionGrabacion
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Configuración pública de la grabación
+      description: "Indica si la grabación de la sesión está habilitada y entrega el host y el token públicos de PostHog que el frontend necesita para grabar. Se habilita solo si el servidor tiene definidas y válidas las variables POSTHOG_HOST y POSTHOG_TOKEN; si no, responde habilitada false sin más campos."
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Configuración de la grabación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfiguracionGrabacion"
+              examples:
+                habilitada:
+                  summary: Grabación habilitada (datos ficticios)
+                  value:
+                    habilitada: true
+                    host: https://posthog.ejemplo.com
+                    token: phc_token_publico_de_ejemplo
+                deshabilitada:
+                  summary: Grabación no configurada
+                  value:
+                    habilitada: false
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisoCandidato"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/grabacion:
+    put:
+      operationId: guardarUrlGrabacion
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Guardar el enlace de la grabación
+      description: "Guarda el enlace de la grabación de la sesión. La asignación debe ser del candidato autenticado, estar En curso y tener la aceptación de la grabación registrada (si no la tiene, responde 400 GRABACION_NO_ACEPTADA). La URL debe ser https, de 500 caracteres como máximo, sin credenciales y con el mismo origen que POSTHOG_HOST; si no, responde 400 URL_GRABACION_INVALIDA."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Enlace de la grabación.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudUrlGrabacion"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  url: https://posthog.ejemplo.com/replay/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b
+      responses:
+        "204":
+          description: Enlace guardado. Sin cuerpo.
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, URL_GRABACION_INVALIDA, GRABACION_NO_ACEPTADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                URL_GRABACION_INVALIDA:
+                  $ref: "#/components/examples/ErrorUrlGrabacionInvalida"
+                GRABACION_NO_ACEPTADA:
+                  $ref: "#/components/examples/ErrorGrabacionNoAceptada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisoCandidato"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_NO_INICIADO, ASSESSMENT_FINALIZADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_INICIADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoIniciado"
+                ASSESSMENT_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentFinalizado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
   /api/presentacion/asignaciones:
     get:
       operationId: listarAsignaciones
@@ -1566,6 +1672,7 @@ paths:
                     fechaInicio: 2030-01-01T10:00:00.000Z
                     tiempoRestanteSegundos: 3540
                     puntajeAcumulado: 7
+                    grabacionAceptada: true
                     preguntas:
                       - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
                         orden: 1
@@ -1646,7 +1753,7 @@ paths:
         - Presentación
       x-rol: Candidato
       summary: Iniciar el assessment
-      description: "Registra la hora de inicio y pasa la asignación a En curso. Es idempotente: iniciar de nuevo no reinicia la hora de inicio. Si el assessment está inactivo y la asignación aún no se había iniciado, responde 409 ASSESSMENT_INACTIVO. No lleva cuerpo. Devuelve el mismo detalle que la consulta, sin casos ocultos."
+      description: "Registra la hora de inicio y pasa la asignación a En curso. Es idempotente: iniciar de nuevo no reinicia la hora de inicio. Si el assessment está inactivo y la asignación aún no se había iniciado, responde 409 ASSESSMENT_INACTIVO. Exige el cuerpo { aceptaGrabacion: true }: toda sesión de resolución se graba y el candidato debe aceptar el aviso antes de iniciar; sin aceptación responde 400 GRABACION_NO_ACEPTADA y no inicia nada. La fecha de aceptación se guarda en la misma operación del inicio y no cambia al iniciar de nuevo. Devuelve el mismo detalle que la consulta, sin casos ocultos."
       security:
         - bearerAuth: []
       parameters:
@@ -1657,6 +1764,18 @@ paths:
           schema:
             type: string
             format: uuid
+      requestBody:
+        required: true
+        description: Aceptación del aviso de grabación.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudIniciarAssessment"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  aceptaGrabacion: true
       responses:
         "200":
           description: Assessment en curso.
@@ -1676,6 +1795,7 @@ paths:
                     fechaInicio: 2030-01-01T10:00:00.000Z
                     tiempoRestanteSegundos: 3540
                     puntajeAcumulado: 7
+                    grabacionAceptada: true
                     preguntas:
                       - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
                         orden: 1
@@ -1715,7 +1835,7 @@ paths:
                           - entrada: "4"
                             salidaEsperada: si
         "400":
-          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, GRABACION_NO_ACEPTADA."
           content:
             application/json:
               schema:
@@ -1723,6 +1843,8 @@ paths:
               examples:
                 IDENTIFICADOR_INVALIDO:
                   $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                GRABACION_NO_ACEPTADA:
+                  $ref: "#/components/examples/ErrorGrabacionNoAceptada"
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "403":
@@ -2218,6 +2340,9 @@ paths:
                         puntajeMaximo: 30
                         tiempoConsumidoSegundos: 1230
                         fechaFin: 2030-01-01T10:20:30.000Z
+                        grabacion:
+                          aceptadaEn: 2030-01-01T10:00:00.000Z
+                          url: https://posthog.ejemplo.com/replay/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b
         "400":
           description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
           content:
@@ -2275,6 +2400,9 @@ paths:
                     puntajeMaximo: 30
                     tiempoConsumidoSegundos: 1230
                     fechaFin: 2030-01-01T10:20:30.000Z
+                    grabacion:
+                      aceptadaEn: 2030-01-01T10:00:00.000Z
+                      url: https://posthog.ejemplo.com/replay/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b
                     preguntas:
                       - id: b1b2c3d4-0000-4000-8000-000000000002
                         titulo: Suma de dos números
@@ -3403,6 +3531,59 @@ components:
               salidaEsperada:
                 type: string
           description: Solo los casos visibles; los ocultos nunca se devuelven.
+    SolicitudIniciarAssessment:
+      type: object
+      additionalProperties: false
+      required:
+        - aceptaGrabacion
+      properties:
+        aceptaGrabacion:
+          type: boolean
+          description: Debe ser true. Confirma que el candidato aceptó el aviso de grabación de la sesión.
+          enum:
+            - true
+    SolicitudUrlGrabacion:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          maxLength: 500
+          description: URL https de la grabación, sin credenciales y con el mismo origen que POSTHOG_HOST.
+    ConfiguracionGrabacion:
+      type: object
+      additionalProperties: false
+      required:
+        - habilitada
+      properties:
+        habilitada:
+          type: boolean
+        host:
+          type: string
+          description: Origen https de la instancia de PostHog. Solo cuando está habilitada.
+        token:
+          type: string
+          description: Token público del proyecto de PostHog. Solo cuando está habilitada.
+    GrabacionResultado:
+      type: object
+      additionalProperties: false
+      required:
+        - aceptadaEn
+        - url
+      properties:
+        aceptadaEn:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: Momento en que el candidato aceptó el aviso de grabación; nulo si no hay aceptación registrada.
+        url:
+          type:
+            - string
+            - "null"
+          description: Enlace de la grabación; nulo si aún no se ha guardado.
     DetalleAssessment:
       type: object
       additionalProperties: false
@@ -3415,6 +3596,7 @@ components:
         - fechaInicio
         - tiempoRestanteSegundos
         - puntajeAcumulado
+        - grabacionAceptada
         - preguntas
       properties:
         id:
@@ -3442,6 +3624,9 @@ components:
           description: Segundos que quedan; siempre mayor que cero en esta respuesta.
         puntajeAcumulado:
           type: number
+        grabacionAceptada:
+          type: boolean
+          description: Verdadero si el candidato aceptó el aviso de grabación al iniciar; el frontend lo usa para reanudar la grabación al recargar.
         preguntas:
           type: array
           items:
@@ -3768,6 +3953,7 @@ components:
         - puntajeMaximo
         - tiempoConsumidoSegundos
         - fechaFin
+        - grabacion
       properties:
         idAsignacion:
           type: string
@@ -3793,6 +3979,8 @@ components:
             - string
             - "null"
           format: date-time
+        grabacion:
+          $ref: "#/components/schemas/GrabacionResultado"
     ListadoResultados:
       type: object
       additionalProperties: false
@@ -3858,6 +4046,7 @@ components:
         - puntajeMaximo
         - tiempoConsumidoSegundos
         - fechaFin
+        - grabacion
         - preguntas
       properties:
         idAsignacion:
@@ -3884,6 +4073,8 @@ components:
             - string
             - "null"
           format: date-time
+        grabacion:
+          $ref: "#/components/schemas/GrabacionResultado"
         preguntas:
           type: array
           items:
@@ -4223,6 +4414,16 @@ components:
       value:
         codigo: ENVIO_NO_ENCONTRADO
         mensaje: El envío indicado no existe.
+    ErrorGrabacionNoAceptada:
+      summary: GRABACION_NO_ACEPTADA
+      value:
+        codigo: GRABACION_NO_ACEPTADA
+        mensaje: Debes aceptar el aviso de grabación de la sesión para iniciar el assessment.
+    ErrorUrlGrabacionInvalida:
+      summary: URL_GRABACION_INVALIDA
+      value:
+        codigo: URL_GRABACION_INVALIDA
+        mensaje: La URL de la grabación no es válida.
     ErrorAsignacionNoEncontrada:
       summary: ASIGNACION_NO_ENCONTRADA
       value:

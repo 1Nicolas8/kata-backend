@@ -14,6 +14,7 @@ import type {
 import type { CodeExecutor } from './modules/grading/application/codeExecutor.js';
 import type { CierreAutomaticoRepository, Clock, EnvioRepository, PresentacionRepository, ResultadoRepository } from './modules/presentation/application/ports.js';
 import { createPresentacionRoutes } from './modules/presentation/infrastructure/http/presentacionRoutes.js';
+import type { ConfiguracionGrabacion } from './modules/presentation/domain/grabacion.js';
 import { createDocsRoutes } from './docsRoutes.js';
 import { errorHandler } from './modules/authentication/infrastructure/http/errorTranslator.js';
 
@@ -32,6 +33,7 @@ export type AppDependencies = IniciarSesionDependencies & {
   executor?: CodeExecutor;
   clock?: Clock;
   docsHabilitados?: boolean;
+  configuracionGrabacion?: ConfiguracionGrabacion | null;
 };
 
 export function crearApp(dependencies: AppDependencies): Express {

@@ -9,6 +9,8 @@ export interface AsignacionCandidato {
   cantidadPreguntas: number;
   /** Estado activo del assessment: uno desactivado no puede iniciarse ni mostrarse mientras la asignación siga Pendiente. */
   assessmentActivo: boolean;
+  /** Verdadero si el candidato aceptó el aviso de grabación al iniciar. */
+  grabacionAceptada: boolean;
 }
 
 export interface CasoPreguntaAsignada {
@@ -34,8 +36,10 @@ export interface PresentacionRepository {
   listarAsignaciones(idCandidato: string): Promise<AsignacionCandidato[]>;
   buscarAsignacion(idAsignacion: string, idCandidato: string): Promise<AsignacionCandidato | null>;
   listarPreguntas(idAsignacion: string, idCandidato: string): Promise<PreguntaAsignada[]>;
-  /** Registra la hora de inicio y pasa a En curso solo si la asignación sigue Pendiente. */
+  /** Registra la hora de inicio y la aceptación de la grabación (misma hora) y pasa a En curso solo si la asignación sigue Pendiente. */
   iniciar(idAsignacion: string, idCandidato: string, ahora: Date): Promise<void>;
+  /** Guarda el enlace de la grabación solo si la asignación está En curso y tiene la aceptación registrada. */
+  guardarUrlGrabacion(idAsignacion: string, idCandidato: string, url: string): Promise<void>;
   /** Pasa a Finalizada solo si la asignación está En curso. */
   finalizar(idAsignacion: string, idCandidato: string, fechaFin: Date): Promise<void>;
 }

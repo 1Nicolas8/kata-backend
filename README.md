@@ -34,6 +34,8 @@ npm run create-admin        # crea el administrador (ADMIN_NOMBRE, ADMIN_CORREO,
 | `LLAVE_JWT` | Sí | Llave para firmar los tokens (mínimo 32 bytes). |
 | `RUTA_DOCKER` | No | Ruta del ejecutable de Docker para el sandbox. |
 | `DOCS_HABILITADOS` | No | `true` por defecto. Con `false`, `/api/docs` y `/api/openapi.yaml` responden 404. |
+| `POSTHOG_HOST` | No | URL https de la instancia de PostHog (se normaliza a su origen; sin credenciales ni ruta). Junto con `POSTHOG_TOKEN` habilita la grabación de la sesión de resolución y define el único origen aceptado para los enlaces de grabación. |
+| `POSTHOG_TOKEN` | No | Token público del proyecto de PostHog que el API entrega al frontend en `GET /api/presentacion/configuracion-grabacion`. Si falta o `POSTHOG_HOST` no es válido, la grabación queda deshabilitada. |
 
 ## Documentación interactiva
 

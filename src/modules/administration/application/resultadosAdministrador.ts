@@ -19,6 +19,7 @@ export interface ResultadoAsignacion {
   puntajeMaximo: number;
   tiempoConsumidoSegundos: number;
   fechaFin: string | null;
+  grabacion: { aceptadaEn: string | null; url: string | null };
 }
 
 export interface ResultadoPreguntaAdministrador {
@@ -75,6 +76,7 @@ function aResultado(fila: ResultadoAsignacionFila, ahora: Date): ResultadoAsigna
     puntajeMaximo: fila.puntajeMaximo,
     tiempoConsumidoSegundos: Math.max(0, Math.round((fin - fila.fechaInicio.getTime()) / 1000)),
     fechaFin: fila.fechaFin?.toISOString() ?? null,
+    grabacion: { aceptadaEn: fila.fechaAceptacionGrabacion?.toISOString() ?? null, url: fila.urlGrabacion },
   };
 }
 

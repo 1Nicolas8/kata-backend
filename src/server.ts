@@ -39,6 +39,7 @@ function arrancar(): void {
   const cierreAutomaticoRepository = new PostgresCierreAutomaticoRepository(pool);
   const app = crearApp({
     docsHabilitados: configuracion.docsHabilitados,
+    configuracionGrabacion: configuracion.grabacion,
     usuarioRepository,
     cuentaRepository: usuarioRepository,
     assessmentRepository: new PostgresAssessmentRepository(pool),

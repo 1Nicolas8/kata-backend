@@ -74,3 +74,17 @@ export class AssessmentNoFinalizado extends Error {
     this.name = 'AssessmentNoFinalizado';
   }
 }
+
+export class GrabacionNoAceptada extends Error {
+  constructor() {
+    super('Debes aceptar el aviso de grabación de la sesión para iniciar el assessment.');
+    this.name = 'GrabacionNoAceptada';
+  }
+}
+
+export class UrlGrabacionInvalida extends Error {
+  constructor() {
+    super('La URL de la grabación no es válida.');
+    this.name = 'UrlGrabacionInvalida';
+  }
+}

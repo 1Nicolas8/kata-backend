@@ -29,10 +29,12 @@ import {
   CodigoDemasiadoLargo,
   CodigoVacio,
   ConfirmacionRequerida,
+  GrabacionNoAceptada,
   LenguajeNoPermitidoEnPregunta,
   PreguntaNoEncontradaEnAsignacion,
   PreguntaSinCasos,
   TiempoAgotado,
+  UrlGrabacionInvalida,
 } from '../../../presentation/domain/errors.js';
 import {
   AccesoDenegado,
@@ -117,6 +119,8 @@ export function translateError(error: unknown): ErrorResponse {
   if (error instanceof PreguntaSinCasos) return respuesta(409, 'PREGUNTA_SIN_CASOS', error);
   if (error instanceof PreguntaNoEncontradaEnAsignacion) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION', error);
   if (error instanceof LenguajeNoPermitidoEnPregunta) return respuesta(400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA', error);
+  if (error instanceof GrabacionNoAceptada) return respuesta(400, 'GRABACION_NO_ACEPTADA', error);
+  if (error instanceof UrlGrabacionInvalida) return respuesta(400, 'URL_GRABACION_INVALIDA', error);
   if (error instanceof CodigoVacio) return respuesta(400, 'CODIGO_VACIO', error);
   if (error instanceof CodigoDemasiadoLargo) return respuesta(413, 'CODIGO_DEMASIADO_LARGO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);

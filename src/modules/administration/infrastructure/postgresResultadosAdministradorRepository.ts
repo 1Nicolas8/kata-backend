@@ -24,6 +24,8 @@ interface FilaCabecera {
   tiempo_limite_min: number;
   puntaje_obtenido: number;
   puntaje_maximo: number;
+  fecha_aceptacion_grabacion: Date | null;
+  url_grabacion: string | null;
 }
 
 // Último envío de la pregunta en la asignación: el que se califica (RN-003).
@@ -182,6 +184,7 @@ export class PostgresResultadosAdministradorRepository implements ResultadosAdmi
     const { rows } = await this.pool.query<FilaCabecera>(
       `SELECT a.id_asignacion, u.id_usuario, u.nombre, u.correo, e.id_evaluacion, e.nombre AS nombre_evaluacion,
               a.id_estado, a.fecha_inicio, a.fecha_fin, e.tiempo_limite_min,
+              a.fecha_aceptacion_grabacion, a.url_grabacion,
               COALESCE((SELECT round(sum(x.puntaje_obtenido), 2)::float8
                           FROM preguntas p
                           JOIN envios x ON x.id_envio = ${ULTIMO_ENVIO}
@@ -213,6 +216,8 @@ export class PostgresResultadosAdministradorRepository implements ResultadosAdmi
       tiempoLimiteMin: f.tiempo_limite_min,
       puntajeObtenido: f.puntaje_obtenido,
       puntajeMaximo: f.puntaje_maximo,
+      fechaAceptacionGrabacion: f.fecha_aceptacion_grabacion,
+      urlGrabacion: f.url_grabacion,
     }));
   }
 }

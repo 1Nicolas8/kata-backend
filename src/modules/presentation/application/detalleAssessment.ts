@@ -2,7 +2,7 @@ import { nombreLenguaje } from '../../grading/domain/catalogs.js';
 import { AssessmentInactivo, IdentificadorInvalido } from '../../administration/domain/errors.js';
 import { esUuid } from '../../administration/domain/identifier.js';
 import { EstadoAsignacion, nombreEstado, type NombreEstadoAsignacion } from '../domain/estadoAsignacion.js';
-import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado } from '../domain/errors.js';
+import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado, GrabacionNoAceptada } from '../domain/errors.js';
 import { calcularTiempoRestanteSegundos, fechaLimite } from '../domain/tiempo.js';
 import type { AsignacionCandidato, Clock, PresentacionRepository } from './ports.js';
 
@@ -15,6 +15,7 @@ export interface DetalleAssessment {
   fechaInicio: string;
   tiempoRestanteSegundos: number;
   puntajeAcumulado: number;
+  grabacionAceptada: boolean;
   preguntas: Array<{
     id: string;
     orden: number;
@@ -84,6 +85,7 @@ async function armarDetalle(
     estado: nombreEstado(asignacion.idEstado),
     fechaInicio: fechaInicio.toISOString(),
     tiempoRestanteSegundos,
+    grabacionAceptada: asignacion.grabacionAceptada,
     puntajeAcumulado: preguntas.reduce((suma, p) => suma + p.puntajeObtenido, 0),
     preguntas: preguntas.map((p) => ({
       id: p.id,
@@ -107,10 +109,11 @@ export function obtenerDetalleAssessment(
 }
 
 export async function iniciarAssessment(
-  solicitud: SolicitudAsignacionPropia,
+  solicitud: SolicitudAsignacionPropia & { aceptaGrabacion: boolean | undefined },
   dependencies: PresentacionDependencies,
 ): Promise<DetalleAssessment> {
   if (!esUuid(solicitud.idAsignacion)) throw new IdentificadorInvalido('idAsignacion');
+  if (solicitud.aceptaGrabacion !== true) throw new GrabacionNoAceptada();
   const { presentacionRepository, clock } = dependencies;
   const asignacion = await presentacionRepository.buscarAsignacion(solicitud.idAsignacion, solicitud.idCandidato);
   if (asignacion === null) throw new AsignacionNoEncontrada();

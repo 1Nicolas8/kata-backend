@@ -18,10 +18,11 @@ interface FilaAsignacion {
   tiempo_limite_min: number;
   cantidad_preguntas: number;
   activo: boolean;
+  fecha_aceptacion_grabacion: Date | null;
 }
 
 const COLUMNAS_ASIGNACION = `a.id_asignacion, a.id_estado, a.fecha_inicio, a.fecha_fin, e.nombre, e.descripcion,
-       e.tiempo_limite_min, e.cantidad_preguntas, e.activo`;
+       e.tiempo_limite_min, e.cantidad_preguntas, e.activo, a.fecha_aceptacion_grabacion`;
 
 function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
   return {
@@ -34,6 +35,7 @@ function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
     tiempoLimiteMin: fila.tiempo_limite_min,
     cantidadPreguntas: fila.cantidad_preguntas,
     assessmentActivo: fila.activo,
+    grabacionAceptada: fila.fecha_aceptacion_grabacion !== null,
   };
 }
 
@@ -113,13 +115,25 @@ export class PostgresPresentacionRepository implements PresentacionRepository {
         [idAsignacion, idCandidato],
       );
       if (rows[0]?.id_estado !== EstadoAsignacion.Pendiente) return;
-      await cliente.query('UPDATE asignaciones SET id_estado = $3, fecha_inicio = $4 WHERE id_asignacion = $1 AND id_candidato = $2', [
-        idAsignacion,
-        idCandidato,
-        EstadoAsignacion.EnCurso,
-        ahora,
-      ]);
+      // La aceptación del aviso de grabación se registra con la misma hora y en la misma transacción que el inicio.
+      await cliente.query(
+        'UPDATE asignaciones SET id_estado = $3, fecha_inicio = $4, fecha_aceptacion_grabacion = $4 WHERE id_asignacion = $1 AND id_candidato = $2',
+        [
+          idAsignacion,
+          idCandidato,
+          EstadoAsignacion.EnCurso,
+          ahora,
+        ],
+      );
     });
+  }
+
+  async guardarUrlGrabacion(idAsignacion: string, idCandidato: string, url: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE asignaciones SET url_grabacion = $3
+        WHERE id_asignacion = $1 AND id_candidato = $2 AND id_estado = $4 AND fecha_aceptacion_grabacion IS NOT NULL`,
+      [idAsignacion, idCandidato, url, EstadoAsignacion.EnCurso],
+    );
   }
 
   async finalizar(idAsignacion: string, idCandidato: string, fechaFin: Date): Promise<void> {

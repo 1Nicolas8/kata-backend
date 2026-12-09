@@ -8,6 +8,8 @@ import { iniciarAssessment, obtenerDetalleAssessment } from '../../application/d
 import { leerBooleano, leerNumero, leerTexto } from '../../../administration/infrastructure/http/bodyReader.js';
 import { ejecutarCodigo, type CodigoDependencies } from '../../application/ejecutarCodigo.js';
 import { finalizarAssessment } from '../../application/finalizarAssessment.js';
+import { guardarUrlGrabacion, obtenerConfiguracionGrabacion } from '../../application/grabacion.js';
+import type { ConfiguracionGrabacion } from '../../domain/grabacion.js';
 import { enviarRespuesta } from '../../application/enviarRespuesta.js';
 import { obtenerResultados } from '../../application/obtenerResultados.js';
 import { listarAsignaciones } from '../../application/listarAsignaciones.js';
@@ -22,6 +24,7 @@ export interface PresentacionRoutesDependencies {
   resultadoRepository?: ResultadoRepository;
   executor?: CodeExecutor;
   clock?: Clock;
+  configuracionGrabacion?: ConfiguracionGrabacion | null;
 }
 
 export function createPresentacionRoutes(dependencies: PresentacionRoutesDependencies): Router {
@@ -38,6 +41,9 @@ export function createPresentacionRoutes(dependencies: PresentacionRoutesDepende
     requireRole(Rol.Candidato),
   ];
 
+  router.get('/configuracion-grabacion', ...protecciones, (_req, res) => {
+    res.json(obtenerConfiguracionGrabacion(dependencies.configuracionGrabacion));
+  });
   router.get('/asignaciones', ...protecciones, async (req, res, next) => {
     try {
       res.json(await listarAsignaciones({ idCandidato: req.sesion!.sub }, casoUso));
@@ -57,8 +63,30 @@ export function createPresentacionRoutes(dependencies: PresentacionRoutesDepende
   router.post('/asignaciones/:idAsignacion/iniciar', ...protecciones, async (req, res, next) => {
     try {
       res.json(
-        await iniciarAssessment({ idAsignacion: String(req.params['idAsignacion']), idCandidato: req.sesion!.sub }, casoUso),
+        await iniciarAssessment(
+          {
+            idAsignacion: String(req.params['idAsignacion']),
+            idCandidato: req.sesion!.sub,
+            aceptaGrabacion: leerBooleano(req.body, 'aceptaGrabacion'),
+          },
+          casoUso,
+        ),
       );
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.put('/asignaciones/:idAsignacion/grabacion', ...protecciones, async (req, res, next) => {
+    try {
+      await guardarUrlGrabacion(
+        {
+          idAsignacion: String(req.params['idAsignacion']),
+          idCandidato: req.sesion!.sub,
+          url: leerTexto(req.body, 'url'),
+        },
+        { presentacionRepository, configuracionGrabacion: dependencies.configuracionGrabacion },
+      );
+      res.status(204).end();
     } catch (error) {
       next(error);
     }
