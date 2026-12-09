@@ -38,6 +38,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          SCARF_ANALYTICS: "false"
       - run: npx tsc --noEmit
       - run: npm run build
       - name: Migrate the schema with Flyway

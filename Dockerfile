@@ -2,6 +2,7 @@
 FROM docker:29.5.2-cli AS docker-cli
 
 FROM node:24.15-alpine AS build
+ENV SCARF_ANALYTICS=false
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,6 +12,7 @@ COPY scripts ./scripts
 RUN npm run build
 
 FROM node:24.15-alpine AS dependencias
+ENV SCARF_ANALYTICS=false
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
@@ -21,6 +23,7 @@ WORKDIR /app
 COPY --from=docker-cli /usr/local/bin/docker /usr/bin/docker
 COPY --from=dependencias /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY openapi ./openapi
 COPY package.json ./
 USER node
 EXPOSE 3000
