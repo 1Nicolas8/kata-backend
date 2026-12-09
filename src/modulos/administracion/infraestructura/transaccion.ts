@@ -8,7 +8,8 @@ export async function enTransaccion<T>(pool: pg.Pool, trabajo: (cliente: pg.Pool
     await cliente.query('COMMIT');
     return resultado;
   } catch (error) {
-    await cliente.query('ROLLBACK');
+    // Un fallo del rollback no debe ocultar el error original.
+    await cliente.query('ROLLBACK').catch(() => undefined);
     throw error;
   } finally {
     cliente.release();
