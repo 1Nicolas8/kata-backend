@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { Lenguaje, type IdLenguaje } from '../dominio/catalogos.js';
 import type {
   CasoPrueba,
@@ -14,7 +15,18 @@ export interface LimitesLenguaje {
   procesos: number;
 }
 
+export const RUTA_DOCKER_POR_DEFECTO = '/usr/bin/docker';
+
+// El proceso hijo no hereda el entorno: PATH fijo y solo lo necesario para ubicar el demonio.
+export function construirEntornoDocker(entorno: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const resultado: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' };
+  if (entorno.DOCKER_HOST) resultado.DOCKER_HOST = entorno.DOCKER_HOST;
+  if (entorno.HOME) resultado.HOME = entorno.HOME;
+  return resultado;
+}
+
 export interface OpcionesEjecutorDocker {
+  rutaDocker: string;
   tiempoMaximoPorCasoMs: number;
   limitesPorLenguaje: Record<IdLenguaje, LimitesLenguaje>;
 }
@@ -75,11 +87,15 @@ class Captura {
 }
 
 function ejecutarDocker(
+  rutaDocker: string,
   argumentos: string[],
   opciones: { stdin?: string; controlMs?: number; alExpirarControl?: () => void } = {},
 ): Promise<ResultadoProceso> {
   return new Promise((resolver) => {
-    const proceso = spawn('docker', argumentos, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const proceso = spawn(rutaDocker, argumentos, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: construirEntornoDocker(process.env),
+    });
     const stdout = new Captura();
     const stderr = new Captura();
     let controlDisparado = false;
@@ -115,7 +131,11 @@ function ejecutarDocker(
 }
 
 export class EjecutorDocker implements EjecutorCodigo {
-  constructor(private readonly opciones: OpcionesEjecutorDocker) {}
+  constructor(private readonly opciones: OpcionesEjecutorDocker) {
+    if (!path.isAbsolute(opciones.rutaDocker)) {
+      throw new Error('La ruta del binario de Docker debe ser absoluta');
+    }
+  }
 
   async ejecutar(envio: EnvioEjecutable): Promise<ResultadoEjecucion> {
     const configuracion = configuracionPorLenguaje[envio.lenguaje];
@@ -129,6 +149,7 @@ export class EjecutorDocker implements EjecutorCodigo {
       await this.crearContenedor(nombre, configuracion.imagen, limites);
 
       const entrega = await ejecutarDocker(
+        this.opciones.rutaDocker,
         ['exec', '-i', nombre, 'sh', '-c', `cat > /work/${configuracion.archivo}`],
         { stdin: envio.codigo },
       );
@@ -138,6 +159,7 @@ export class EjecutorDocker implements EjecutorCodigo {
 
       if (configuracion.compilar) {
         const compilacion = await ejecutarDocker(
+        this.opciones.rutaDocker,
           [
             'exec',
             '-i',
@@ -150,7 +172,7 @@ export class EjecutorDocker implements EjecutorCodigo {
           ],
           {
             controlMs: (TIEMPO_COMPILACION_S + 3) * 1000,
-            alExpirarControl: () => void ejecutarDocker(['rm', '-f', nombre]),
+            alExpirarControl: () => void ejecutarDocker(this.opciones.rutaDocker, ['rm', '-f', nombre]),
           },
         );
         if (compilacion.codigoSalida !== 0) {
@@ -183,7 +205,7 @@ export class EjecutorDocker implements EjecutorCodigo {
       }
       return { tipo: 'ejecutado', casos };
     } finally {
-      await ejecutarDocker(['rm', '-f', nombre]);
+      await ejecutarDocker(this.opciones.rutaDocker, ['rm', '-f', nombre]);
     }
   }
 
@@ -193,7 +215,7 @@ export class EjecutorDocker implements EjecutorCodigo {
     limites: LimitesLenguaje,
   ): Promise<void> {
     const memoria = `${limites.memoriaMb}m`;
-    const creacion = await ejecutarDocker([
+    const creacion = await ejecutarDocker(this.opciones.rutaDocker, [
       'create',
       '--name',
       nombre,
@@ -227,7 +249,7 @@ export class EjecutorDocker implements EjecutorCodigo {
     if (creacion.codigoSalida !== 0) {
       throw new Error(`No se pudo crear el contenedor: ${creacion.stderr}`);
     }
-    const arranque = await ejecutarDocker(['start', nombre]);
+    const arranque = await ejecutarDocker(this.opciones.rutaDocker, ['start', nombre]);
     if (arranque.codigoSalida !== 0) {
       throw new Error(`No se pudo arrancar el contenedor: ${arranque.stderr}`);
     }
@@ -247,13 +269,14 @@ export class EjecutorDocker implements EjecutorCodigo {
     let contenedorEliminado = false;
     const inicio = Date.now();
     const proceso = await ejecutarDocker(
+        this.opciones.rutaDocker,
       ['exec', '-i', nombre, 'timeout', '-s', 'KILL', String(segundos), ...configuracion.ejecutar],
       {
         stdin: caso.entrada,
         controlMs: segundos * 1000 + MARGEN_CONTROL_MS,
         alExpirarControl: () => {
           contenedorEliminado = true;
-          void ejecutarDocker(['rm', '-f', nombre]);
+          void ejecutarDocker(this.opciones.rutaDocker, ['rm', '-f', nombre]);
         },
       },
     );
@@ -284,7 +307,7 @@ export class EjecutorDocker implements EjecutorCodigo {
   }
 
   private async fueOomKilled(nombre: string): Promise<boolean> {
-    const inspeccion = await ejecutarDocker([
+    const inspeccion = await ejecutarDocker(this.opciones.rutaDocker, [
       'inspect',
       '--format',
       '{{.State.OOMKilled}}',

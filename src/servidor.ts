@@ -9,7 +9,7 @@ import { RepositorioCasosPruebaPostgres } from './modulos/administracion/infraes
 import { RepositorioPreguntasPostgres } from './modulos/administracion/infraestructura/repositorioPreguntasPostgres.js';
 import { EjecutorLimitado } from './modulos/calificacion/aplicacion/ejecutorLimitado.js';
 import { Lenguaje } from './modulos/calificacion/dominio/catalogos.js';
-import { EjecutorDocker, type OpcionesEjecutorDocker } from './modulos/calificacion/infraestructura/ejecutorDocker.js';
+import { EjecutorDocker, RUTA_DOCKER_POR_DEFECTO, type OpcionesEjecutorDocker } from './modulos/calificacion/infraestructura/ejecutorDocker.js';
 import { finalizarVencidos } from './modulos/presentacion/aplicacion/finalizarVencidos.js';
 import { RepositorioCierreAutomaticoPostgres } from './modulos/presentacion/infraestructura/repositorioCierreAutomaticoPostgres.js';
 import { RepositorioEnviosPostgres } from './modulos/presentacion/infraestructura/repositorioEnviosPostgres.js';
@@ -21,6 +21,7 @@ import { RepositorioUsuariosPostgres } from './modulos/autenticacion/infraestruc
 
 // Límites iniciales del sandbox (se ajustan midiendo): 5 s por caso; Java necesita más memoria y procesos.
 const opcionesSandbox: OpcionesEjecutorDocker = {
+  rutaDocker: process.env.RUTA_DOCKER ?? RUTA_DOCKER_POR_DEFECTO,
   tiempoMaximoPorCasoMs: 5000,
   limitesPorLenguaje: {
     [Lenguaje.Java]: { memoriaMb: 512, procesos: 128 },
