@@ -1,0 +1,2 @@
+export const LONGITUD_MAXIMA_TITULO = 150;
+export const PUNTAJE_MAXIMO = 32767;

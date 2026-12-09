@@ -3,6 +3,8 @@ import { apagarOrdenadamente } from './apagado.js';
 import { crearApp } from './app.js';
 import { leerConfiguracionServidor } from './configuracionServidor.js';
 import { RepositorioAssessmentsPostgres } from './modulos/administracion/infraestructura/repositorioAssessmentsPostgres.js';
+import { RepositorioCasosPruebaPostgres } from './modulos/administracion/infraestructura/repositorioCasosPruebaPostgres.js';
+import { RepositorioPreguntasPostgres } from './modulos/administracion/infraestructura/repositorioPreguntasPostgres.js';
 import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
 import { HasheadorBcrypt } from './modulos/autenticacion/infraestructura/hasheadorBcrypt.js';
 import { RepositorioUsuariosPostgres } from './modulos/autenticacion/infraestructura/repositorioUsuariosPostgres.js';
@@ -13,6 +15,8 @@ function arrancar(): void {
   const app = crearApp({
     repositorioUsuarios: new RepositorioUsuariosPostgres(pool),
     repositorioAssessments: new RepositorioAssessmentsPostgres(pool),
+    repositorioPreguntas: new RepositorioPreguntasPostgres(pool),
+    repositorioCasosPrueba: new RepositorioCasosPruebaPostgres(pool),
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),
   });

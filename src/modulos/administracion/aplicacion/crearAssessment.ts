@@ -1,5 +1,10 @@
 import { CamposObligatorios } from '../../autenticacion/dominio/errores.js';
-import { LONGITUD_MAXIMA_NOMBRE, esEnteroPositivo } from '../dominio/assessment.js';
+import {
+  CANTIDAD_PREGUNTAS_MAXIMA,
+  LONGITUD_MAXIMA_NOMBRE,
+  TIEMPO_LIMITE_MAXIMO_MIN,
+  esEnteroPositivo,
+} from '../dominio/assessment.js';
 import { NombreAssessmentInvalido, ValoresNumericosInvalidos } from '../dominio/errores.js';
 import type { AssessmentCreado, RepositorioAssessments } from './puertos.js';
 
@@ -27,8 +32,8 @@ export async function crearAssessment(
   if (faltantes.length > 0) throw new CamposObligatorios(faltantes);
 
   const invalidos: string[] = [];
-  if (!esEnteroPositivo(tiempoLimiteMin)) invalidos.push('tiempoLimiteMin');
-  if (!esEnteroPositivo(cantidadPreguntas)) invalidos.push('cantidadPreguntas');
+  if (!esEnteroPositivo(tiempoLimiteMin, TIEMPO_LIMITE_MAXIMO_MIN)) invalidos.push('tiempoLimiteMin');
+  if (!esEnteroPositivo(cantidadPreguntas, CANTIDAD_PREGUNTAS_MAXIMA)) invalidos.push('cantidadPreguntas');
   if (invalidos.length > 0) throw new ValoresNumericosInvalidos(invalidos);
   if (nombre.length > LONGITUD_MAXIMA_NOMBRE) throw new NombreAssessmentInvalido(LONGITUD_MAXIMA_NOMBRE);
 

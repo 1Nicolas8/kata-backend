@@ -18,3 +18,36 @@ export interface AssessmentCreado {
 export interface RepositorioAssessments {
   crear(assessment: NuevoAssessment): Promise<AssessmentCreado>;
 }
+
+export interface NuevaPregunta {
+  idAssessment: string;
+  titulo: string;
+  descripcion: string;
+  puntaje: number;
+  lenguajes: readonly number[];
+}
+
+export interface PreguntaCreada extends NuevaPregunta {
+  id: string;
+  orden: number;
+}
+
+export interface RepositorioPreguntas {
+  crear(pregunta: NuevaPregunta): Promise<PreguntaCreada>;
+}
+
+export interface NuevoCasoPrueba {
+  idPregunta: string;
+  entrada: string;
+  salidaEsperada: string;
+  esOculto: boolean;
+}
+
+export interface CasoPruebaCreado extends NuevoCasoPrueba {
+  id: string;
+  orden: number;
+}
+
+export interface RepositorioCasosPrueba {
+  crear(caso: NuevoCasoPrueba): Promise<CasoPruebaCreado>;
+}

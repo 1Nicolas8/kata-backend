@@ -1,5 +1,14 @@
 import type { ErrorRequestHandler } from 'express';
-import { NombreAssessmentInvalido, ValoresNumericosInvalidos } from '../../../administracion/dominio/errores.js';
+import {
+  AssessmentNoEncontrado,
+  IdentificadorInvalido,
+  LenguajeNoPermitido,
+  LimitePreguntasAlcanzado,
+  NombreAssessmentInvalido,
+  PreguntaNoEncontrada,
+  TituloPreguntaInvalido,
+  ValoresNumericosInvalidos,
+} from '../../../administracion/dominio/errores.js';
 import {
   AccesoDenegado,
   CamposObligatorios,
@@ -38,6 +47,12 @@ export function traducirError(error: unknown): RespuestaError {
     };
   }
   if (error instanceof NombreAssessmentInvalido) return respuesta(400, 'NOMBRE_INVALIDO', error);
+  if (error instanceof TituloPreguntaInvalido) return respuesta(400, 'TITULO_INVALIDO', error);
+  if (error instanceof LenguajeNoPermitido) return respuesta(400, 'LENGUAJE_NO_PERMITIDO', error);
+  if (error instanceof IdentificadorInvalido) return respuesta(400, 'IDENTIFICADOR_INVALIDO', error);
+  if (error instanceof AssessmentNoEncontrado) return respuesta(404, 'ASSESSMENT_NO_ENCONTRADO', error);
+  if (error instanceof PreguntaNoEncontrada) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA', error);
+  if (error instanceof LimitePreguntasAlcanzado) return respuesta(409, 'LIMITE_PREGUNTAS_ALCANZADO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
   if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);
