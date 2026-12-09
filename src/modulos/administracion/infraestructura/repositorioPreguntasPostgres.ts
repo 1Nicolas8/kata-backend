@@ -30,8 +30,9 @@ export class RepositorioPreguntasPostgres implements RepositorioPreguntas {
       );
       const id = insertada.rows[0]!.id_pregunta;
       await cliente.query(
-        'INSERT INTO pregunta_lenguajes (id_pregunta, id_lenguaje) SELECT $1, unnest($2::smallint[])',
-        [id, [...pregunta.lenguajes]],
+        `INSERT INTO pregunta_lenguajes (id_pregunta, id_lenguaje, plantilla_codigo)
+         SELECT $1, t.id_lenguaje, t.plantilla_codigo FROM unnest($2::smallint[], $3::text[]) AS t(id_lenguaje, plantilla_codigo)`,
+        [id, pregunta.lenguajes.map((l) => l.id), pregunta.lenguajes.map((l) => l.plantillaCodigo)],
       );
       return { id, orden, ...pregunta };
     });

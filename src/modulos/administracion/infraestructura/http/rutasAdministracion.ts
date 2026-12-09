@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { crearAssessment } from '../../aplicacion/crearAssessment.js';
+import { crearAssessment, type SolicitudPreguntaCompleta } from '../../aplicacion/crearAssessment.js';
 import type {
   RepositorioAsignaciones,
   RepositorioAssessments,
@@ -13,7 +13,7 @@ import { CamposObligatorios } from '../../../autenticacion/dominio/errores.js';
 import { Rol } from '../../../autenticacion/dominio/roles.js';
 import { crearMiddlewareAutenticacion } from '../../../autenticacion/infraestructura/http/middlewareAutenticacion.js';
 import { exigirRol } from '../../../autenticacion/infraestructura/http/middlewareRol.js';
-import { leerNumero, leerTexto } from './lecturaCuerpo.js';
+import { leerBooleano, leerLista, leerNumero, leerTexto, leerValor } from './lecturaCuerpo.js';
 import { registrarRutasAsignaciones } from './rutasAsignaciones.js';
 import { registrarRutasConsultas } from './rutasConsultas.js';
 import { registrarRutasPreguntas } from './rutasPreguntas.js';
@@ -69,6 +69,7 @@ export function crearRutasAdministracion(dependencias: DependenciasAdministracio
               descripcion: leerTexto(req.body, 'descripcion'),
               tiempoLimiteMin: leerNumero(req.body, 'tiempoLimiteMin'),
               cantidadPreguntas: leerNumero(req.body, 'cantidadPreguntas'),
+              preguntas: leerPreguntas(req.body),
               creadoPor: req.sesion!.sub,
             },
             { repositorioAssessments },
@@ -93,4 +94,23 @@ export function crearRutasAdministracion(dependencias: DependenciasAdministracio
     exigirRol(Rol.Administrador),
   ]);
   return router;
+}
+
+/** Lee `preguntas` del cuerpo: ausente o null es la forma anterior; cualquier otro valor que no sea lista no es válido. */
+function leerPreguntas(cuerpo: unknown): readonly SolicitudPreguntaCompleta[] | undefined {
+  const crudo = leerValor(cuerpo, 'preguntas');
+  if (crudo === undefined || crudo === null) return undefined;
+  const lista = leerLista(cuerpo, 'preguntas');
+  if (lista === undefined) throw new CamposObligatorios(['preguntas']);
+  return lista.map((pregunta) => ({
+    titulo: leerTexto(pregunta, 'titulo'),
+    descripcion: leerTexto(pregunta, 'descripcion'),
+    puntaje: leerNumero(pregunta, 'puntaje'),
+    lenguajes: leerLista(pregunta, 'lenguajes'),
+    casos: leerLista(pregunta, 'casos')?.map((caso) => ({
+      entrada: leerValor(caso, 'entrada'),
+      salidaEsperada: leerTexto(caso, 'salidaEsperada'),
+      esOculto: leerBooleano(caso, 'esOculto'),
+    })),
+  }));
 }

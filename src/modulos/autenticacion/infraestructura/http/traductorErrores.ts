@@ -4,10 +4,14 @@ import {
   AssessmentIncompleto,
   AssessmentNoEncontrado,
   CandidatoNoEncontrado,
+  CantidadPreguntasInconsistente,
   IdentificadorInvalido,
   LenguajeNoPermitido,
   LimitePreguntasAlcanzado,
   NombreAssessmentInvalido,
+  PlantillaDemasiadoLarga,
+  PlantillaInvalida,
+  PreguntaIncompleta,
   PreguntaNoEncontrada,
   TituloPreguntaInvalido,
   ValoresNumericosInvalidos,
@@ -64,6 +68,15 @@ export function traducirError(error: unknown): RespuestaError {
   }
   if (error instanceof NombreAssessmentInvalido) return respuesta(400, 'NOMBRE_INVALIDO', error);
   if (error instanceof TituloPreguntaInvalido) return respuesta(400, 'TITULO_INVALIDO', error);
+  if (error instanceof PlantillaDemasiadoLarga) return respuesta(400, 'PLANTILLA_DEMASIADO_LARGA', error);
+  if (error instanceof PlantillaInvalida) return respuesta(400, 'PLANTILLA_INVALIDA', error);
+  if (error instanceof CantidadPreguntasInconsistente) return respuesta(400, 'CANTIDAD_PREGUNTAS_INCONSISTENTE', error);
+  if (error instanceof PreguntaIncompleta) {
+    return {
+      estado: 400,
+      cuerpo: { codigo: 'PREGUNTA_INCOMPLETA', mensaje: error.message, faltantes: [...error.faltantes] },
+    };
+  }
   if (error instanceof LenguajeNoPermitido) return respuesta(400, 'LENGUAJE_NO_PERMITIDO', error);
   if (error instanceof IdentificadorInvalido) return respuesta(400, 'IDENTIFICADOR_INVALIDO', error);
   if (error instanceof AssessmentNoEncontrado) return respuesta(404, 'ASSESSMENT_NO_ENCONTRADO', error);

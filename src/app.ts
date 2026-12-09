@@ -30,7 +30,7 @@ export type DependenciasApp = DependenciasInicioSesion & {
 export function crearApp(dependencias: DependenciasApp): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '1mb' }));
   // Un JSON mal formado se trata como cuerpo ausente: las rutas lo reportan como campos faltantes.
   app.use(((error, _req, _res, next) => {
     if ((error as { type?: unknown }).type === 'entity.parse.failed') {

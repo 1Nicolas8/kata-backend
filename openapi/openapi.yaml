@@ -9,7 +9,7 @@ info:
     Reglas generales para el cliente:
     - Todas las operaciones, salvo `consultarSalud` e `iniciarSesion`, exigen `Authorization: Bearer <token>`. El rol requerido se indica en `x-rol`.
     - Toda respuesta de error tiene la forma `{ codigo, mensaje, campos? }` (esquema `Error`); según el caso puede traer además `faltantes` o `preguntasSinResponder`.
-    - El cuerpo de las solicitudes no puede superar 100 kb (413 CUERPO_DEMASIADO_GRANDE). Un cuerpo que no sea JSON válido se trata como ausente y se informa como campos obligatorios faltantes (400).
+    - El cuerpo de las solicitudes no puede superar 1 MB (413 CUERPO_DEMASIADO_GRANDE). Un cuerpo que no sea JSON válido se trata como ausente y se informa como campos obligatorios faltantes (400).
     - Los casos de prueba ocultos nunca se devuelven al candidato; solo el administrador los ve.
     - Una ruta inexistente responde 404 con el código RUTA_NO_ENCONTRADA (no se repite en cada operación).
     - Los identificadores son UUID; uno con formato inválido responde 400 IDENTIFICADOR_INVALIDO.
@@ -214,16 +214,18 @@ paths:
         - Administración
       x-rol: Administrador
       summary: Crear un assessment
-      description: "Límites: nombre de hasta 150 caracteres, tiempoLimiteMin entero entre 1 y 600 y cantidadPreguntas entero entre 1 y 50. El cuerpo no puede superar 100 kb."
+      description: "Límites: nombre de hasta 150 caracteres, tiempoLimiteMin entero entre 1 y 600 y cantidadPreguntas entero entre 1 y 50. El cuerpo no puede superar 1 MB. Si se envía `preguntas`, el assessment se crea completo en una sola operación atómica (assessment, preguntas, lenguajes con su plantilla y casos de prueba, con `orden` consecutivo): todas las validaciones ocurren antes de escribir y, si algo falla, no se guarda nada. En ese caso `cantidadPreguntas` es opcional (si se envía debe coincidir con la cantidad de preguntas, de lo contrario 400 CANTIDAD_PREGUNTAS_INCONSISTENTE; si no, vale la cantidad de preguntas), se exige al menos 1 pregunta y como máximo 50, y cada pregunta debe tener al menos un lenguaje, un caso visible y uno oculto (400 PREGUNTA_INCOMPLETA con `faltantes`). Los campos faltantes dentro de una pregunta se informan con su posición, por ejemplo `preguntas[1].titulo` o `preguntas[0].casos[2].salidaEsperada`. Sin `preguntas` el comportamiento es el de siempre."
       security:
         - bearerAuth: []
       requestBody:
         required: true
-        description: Datos del assessment.
+        description: Datos del assessment, con o sin sus preguntas.
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SolicitudAssessment"
+              oneOf:
+                - $ref: "#/components/schemas/SolicitudAssessment"
+                - $ref: "#/components/schemas/SolicitudAssessmentCompleto"
             examples:
               ejemplo:
                 summary: Ejemplo con datos ficticios
@@ -232,13 +234,36 @@ paths:
                   descripcion: Evaluación de lógica y estructuras de datos.
                   tiempoLimiteMin: 60
                   cantidadPreguntas: 3
+              completo:
+                summary: Creación completa en una sola operación
+                value:
+                  nombre: Algoritmos básicos
+                  descripcion: Evaluación de lógica y estructuras de datos.
+                  tiempoLimiteMin: 60
+                  preguntas:
+                    - titulo: Suma de dos números
+                      descripcion: Lee dos enteros y escribe su suma.
+                      puntaje: 10
+                      lenguajes:
+                        - id: 1
+                          plantillaCodigo: "public class Main {\n    public static void main(String[] args) {\n    }\n}\n"
+                        - id: 3
+                      casos:
+                        - entrada: 2 3
+                          salidaEsperada: "5"
+                          esOculto: false
+                        - entrada: 10 20
+                          salidaEsperada: "30"
+                          esOculto: true
       responses:
         "201":
-          description: Assessment creado.
+          description: Assessment creado. Con `preguntas` en la solicitud, incluye el identificador y el orden de cada pregunta creada.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AssessmentCreado"
+                oneOf:
+                  - $ref: "#/components/schemas/AssessmentCreado"
+                  - $ref: "#/components/schemas/AssessmentCompletoCreado"
               examples:
                 ejemplo:
                   summary: Ejemplo con datos ficticios
@@ -249,8 +274,20 @@ paths:
                     tiempoLimiteMin: 60
                     cantidadPreguntas: 3
                     activo: true
+                completo:
+                  summary: Creación completa en una sola operación
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    cantidadPreguntas: 1
+                    activo: true
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
         "400":
-          description: "Solicitud inválida. Códigos posibles: CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, NOMBRE_INVALIDO."
+          description: "Solicitud inválida. Códigos posibles: CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, NOMBRE_INVALIDO, CANTIDAD_PREGUNTAS_INCONSISTENTE, PREGUNTA_INCOMPLETA, TITULO_INVALIDO, LENGUAJE_NO_PERMITIDO, PLANTILLA_DEMASIADO_LARGA, PLANTILLA_INVALIDA."
           content:
             application/json:
               schema:
@@ -262,6 +299,18 @@ paths:
                   $ref: "#/components/examples/ErrorValoresNumericosInvalidos"
                 NOMBRE_INVALIDO:
                   $ref: "#/components/examples/ErrorNombreInvalido"
+                CANTIDAD_PREGUNTAS_INCONSISTENTE:
+                  $ref: "#/components/examples/ErrorCantidadPreguntasInconsistente"
+                PREGUNTA_INCOMPLETA:
+                  $ref: "#/components/examples/ErrorPreguntaIncompleta"
+                TITULO_INVALIDO:
+                  $ref: "#/components/examples/ErrorTituloInvalido"
+                LENGUAJE_NO_PERMITIDO:
+                  $ref: "#/components/examples/ErrorLenguajeNoPermitido"
+                PLANTILLA_DEMASIADO_LARGA:
+                  $ref: "#/components/examples/ErrorPlantillaDemasiadoLarga"
+                PLANTILLA_INVALIDA:
+                  $ref: "#/components/examples/ErrorPlantillaInvalida"
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "403":
@@ -346,9 +395,12 @@ paths:
                         descripcion: Lee dos enteros y escribe su suma.
                         puntaje: 10
                         lenguajes:
-                          - 1
-                          - 2
-                          - 3
+                          - id: 1
+                            plantillaCodigo: "public class Main {\n}\n"
+                          - id: 2
+                            plantillaCodigo: null
+                          - id: 3
+                            plantillaCodigo: null
                         casos:
                           - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
                             orden: 1
@@ -394,7 +446,7 @@ paths:
         - Administración
       x-rol: Administrador
       summary: Agregar una pregunta a un assessment
-      description: "El orden se asigna de forma consecutiva. Límites: título de hasta 150 caracteres y puntaje entero entre 1 y 32767. Lenguajes del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python; los repetidos se descartan. No se pueden registrar más preguntas que `cantidadPreguntas` del assessment."
+      description: "El orden se asigna de forma consecutiva. Límites: título de hasta 150 caracteres y puntaje entero entre 1 y 32767. Lenguajes del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python; cada lenguaje es un objeto `{ id, plantillaCodigo? }` y los repetidos (mismo `id`) se descartan, conservando el primero. La plantilla de código es opcional (texto o null), de hasta 20 000 caracteres, y se guarda tal cual, sin recortar. No se pueden registrar más preguntas que `cantidadPreguntas` del assessment."
       security:
         - bearerAuth: []
       parameters:
@@ -420,9 +472,11 @@ paths:
                   descripcion: Lee dos enteros y escribe su suma.
                   puntaje: 10
                   lenguajes:
-                    - 1
-                    - 2
-                    - 3
+                    - id: 1
+                      plantillaCodigo: "public class Main {\n}\n"
+                    - id: 2
+                    - id: 3
+                      plantillaCodigo: null
       responses:
         "201":
           description: Pregunta creada.
@@ -440,12 +494,15 @@ paths:
                     descripcion: Lee dos enteros y escribe su suma.
                     puntaje: 10
                     lenguajes:
-                      - 1
-                      - 2
-                      - 3
+                      - id: 1
+                        plantillaCodigo: "public class Main {\n}\n"
+                      - id: 2
+                        plantillaCodigo: null
+                      - id: 3
+                        plantillaCodigo: null
                     orden: 1
         "400":
-          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, TITULO_INVALIDO, LENGUAJE_NO_PERMITIDO."
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, TITULO_INVALIDO, LENGUAJE_NO_PERMITIDO, PLANTILLA_DEMASIADO_LARGA, PLANTILLA_INVALIDA."
           content:
             application/json:
               schema:
@@ -461,6 +518,10 @@ paths:
                   $ref: "#/components/examples/ErrorTituloInvalido"
                 LENGUAJE_NO_PERMITIDO:
                   $ref: "#/components/examples/ErrorLenguajeNoPermitido"
+                PLANTILLA_DEMASIADO_LARGA:
+                  $ref: "#/components/examples/ErrorPlantillaDemasiadoLarga"
+                PLANTILLA_INVALIDA:
+                  $ref: "#/components/examples/ErrorPlantillaInvalida"
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "403":
@@ -734,10 +795,13 @@ paths:
                         lenguajes:
                           - id: 1
                             nombre: Java
+                            plantillaCodigo: null
                           - id: 2
                             nombre: JavaScript
+                            plantillaCodigo: "console.log('hola');\n"
                           - id: 3
                             nombre: Python
+                            plantillaCodigo: null
                         casosVisibles:
                           - entrada: 2 3
                             salidaEsperada: "5"
@@ -751,8 +815,10 @@ paths:
                         lenguajes:
                           - id: 2
                             nombre: JavaScript
+                            plantillaCodigo: "console.log('hola');\n"
                           - id: 3
                             nombre: Python
+                            plantillaCodigo: null
                         casosVisibles:
                           - entrada: "4"
                             salidaEsperada: si
@@ -839,10 +905,13 @@ paths:
                         lenguajes:
                           - id: 1
                             nombre: Java
+                            plantillaCodigo: null
                           - id: 2
                             nombre: JavaScript
+                            plantillaCodigo: "console.log('hola');\n"
                           - id: 3
                             nombre: Python
+                            plantillaCodigo: null
                         casosVisibles:
                           - entrada: 2 3
                             salidaEsperada: "5"
@@ -856,8 +925,10 @@ paths:
                         lenguajes:
                           - id: 2
                             nombre: JavaScript
+                            plantillaCodigo: "console.log('hola');\n"
                           - id: 3
                             nombre: Python
+                            plantillaCodigo: null
                         casosVisibles:
                           - entrada: "4"
                             salidaEsperada: si
@@ -901,7 +972,7 @@ paths:
         - Presentación
       x-rol: Candidato
       summary: Ejecutar el código contra los casos visibles
-      description: Ejecuta en un entorno aislado solo contra los casos de prueba visibles de la pregunta. No registra el envío ni modifica el puntaje. Los casos ocultos nunca se ejecutan ni se devuelven aquí. El cuerpo no puede superar 100 kb y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python). Si hay error de compilación, `compilacionExitosa` es false, `casos` queda vacío y `mensajeError` trae el detalle.
+      description: Ejecuta en un entorno aislado solo contra los casos de prueba visibles de la pregunta. No registra el envío ni modifica el puntaje. Los casos ocultos nunca se ejecutan ni se devuelven aquí. El cuerpo no puede superar 1 MB y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python). Si hay error de compilación, `compilacionExitosa` es false, `casos` queda vacío y `mensajeError` trae el detalle.
       security:
         - bearerAuth: []
       parameters:
@@ -1018,7 +1089,7 @@ paths:
         - Presentación
       x-rol: Candidato
       summary: Enviar la respuesta de una pregunta
-      description: Califica el código contra todos los casos de prueba y registra un envío nuevo (cada envío se conserva; la pregunta se evalúa con el último). De los casos ocultos solo se devuelve el conteo (`casosOcultos`), nunca su contenido. El cuerpo no puede superar 100 kb y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python).
+      description: Califica el código contra todos los casos de prueba y registra un envío nuevo (cada envío se conserva; la pregunta se evalúa con el último). De los casos ocultos solo se devuelve el conteo (`casosOcultos`), nunca su contenido. El cuerpo no puede superar 1 MB y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python).
       security:
         - bearerAuth: []
       parameters:
@@ -1496,6 +1567,147 @@ components:
           description: Cantidad de preguntas que tendrá, entre 1 y 50.
           minimum: 1
           maximum: 50
+    SolicitudAssessmentCompleto:
+      type: object
+      additionalProperties: false
+      required:
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - preguntas
+      properties:
+        nombre:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+          description: Minutos, entre 1 y 600.
+          minimum: 1
+          maximum: 600
+        cantidadPreguntas:
+          type: integer
+          description: Opcional; si se envía debe ser igual a la cantidad de `preguntas`. Entre 1 y 50.
+          minimum: 1
+          maximum: 50
+        preguntas:
+          type: array
+          description: Entre 1 y 50 preguntas, cada una con al menos un lenguaje, un caso visible y uno oculto.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/SolicitudPreguntaCompleta"
+    SolicitudPreguntaCompleta:
+      type: object
+      additionalProperties: false
+      required:
+        - titulo
+        - descripcion
+        - puntaje
+        - lenguajes
+        - casos
+      properties:
+        titulo:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+          description: Entre 1 y 32767.
+          minimum: 1
+          maximum: 32767
+        lenguajes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/LenguajeSolicitado"
+        casos:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/SolicitudCasoPrueba"
+    AssessmentCompletoCreado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+        - activo
+        - preguntas
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        cantidadPreguntas:
+          type: integer
+        activo:
+          type: boolean
+        preguntas:
+          type: array
+          description: Preguntas creadas, en orden.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - orden
+            properties:
+              id:
+                type: string
+                format: uuid
+              orden:
+                type: integer
+    LenguajeSolicitado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          enum:
+            - 1
+            - 2
+            - 3
+          description: "Lenguaje del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python."
+        plantillaCodigo:
+          type:
+            - string
+            - "null"
+          maxLength: 20000
+          description: Opcional. Código inicial que verá el candidato; hasta 20 000 caracteres, se guarda tal cual.
+    LenguajeConPlantilla:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - plantillaCodigo
+      properties:
+        id:
+          type: integer
+          enum:
+            - 1
+            - 2
+            - 3
+          description: "Lenguaje del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python."
+        plantillaCodigo:
+          type:
+            - string
+            - "null"
+          description: Plantilla de código del lenguaje para la pregunta; null si no tiene.
     AssessmentCreado:
       type: object
       additionalProperties: false
@@ -1610,12 +1822,8 @@ components:
         lenguajes:
           type: array
           items:
-            type: integer
-            enum:
-              - 1
-              - 2
-              - 3
-          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+            $ref: "#/components/schemas/LenguajeConPlantilla"
+          description: Lenguajes permitidos con su plantilla de código, ordenados por id.
         casos:
           type: array
           items:
@@ -1685,12 +1893,8 @@ components:
         lenguajes:
           type: array
           items:
-            type: integer
-            enum:
-              - 1
-              - 2
-              - 3
-          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+            $ref: "#/components/schemas/LenguajeSolicitado"
+          description: "Lenguajes permitidos como objetos `{ id, plantillaCodigo? }`; 1 Java, 2 JavaScript (Node.js), 3 Python."
           minItems: 1
     PreguntaCreada:
       type: object
@@ -1719,12 +1923,8 @@ components:
         lenguajes:
           type: array
           items:
-            type: integer
-            enum:
-              - 1
-              - 2
-              - 3
-          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+            $ref: "#/components/schemas/LenguajeConPlantilla"
+          description: Lenguajes permitidos con su plantilla de código, ordenados por id.
         orden:
           type: integer
           description: Posición consecutiva dentro del assessment.
@@ -1897,12 +2097,18 @@ components:
             required:
               - id
               - nombre
+              - plantillaCodigo
             properties:
               id:
                 type: integer
                 description: "1 Java, 2 JavaScript (Node.js), 3 Python."
               nombre:
                 type: string
+              plantillaCodigo:
+                type:
+                  - string
+                  - "null"
+                description: Plantilla de código del lenguaje para la pregunta; null si no tiene.
         casosVisibles:
           type: array
           items:
@@ -2254,7 +2460,7 @@ components:
             ACCESO_DENEGADO:
               $ref: "#/components/examples/ErrorAccesoDenegado"
     CuerpoDemasiadoGrande:
-      description: El cuerpo de la petición supera 100 kb (CUERPO_DEMASIADO_GRANDE).
+      description: El cuerpo de la petición supera 1 MB (CUERPO_DEMASIADO_GRANDE).
       content:
         application/json:
           schema:
@@ -2302,6 +2508,28 @@ components:
       value:
         codigo: LENGUAJE_NO_PERMITIDO
         mensaje: Alguno de los lenguajes indicados no está soportado.
+    ErrorPlantillaDemasiadoLarga:
+      summary: PLANTILLA_DEMASIADO_LARGA
+      value:
+        codigo: PLANTILLA_DEMASIADO_LARGA
+        mensaje: La plantilla de código no puede superar los 20000 caracteres.
+    ErrorPlantillaInvalida:
+      summary: PLANTILLA_INVALIDA
+      value:
+        codigo: PLANTILLA_INVALIDA
+        mensaje: La plantilla de código debe ser un texto.
+    ErrorCantidadPreguntasInconsistente:
+      summary: CANTIDAD_PREGUNTAS_INCONSISTENTE
+      value:
+        codigo: CANTIDAD_PREGUNTAS_INCONSISTENTE
+        mensaje: La cantidad de preguntas indicada (3) no coincide con las preguntas enviadas (2).
+    ErrorPreguntaIncompleta:
+      summary: PREGUNTA_INCOMPLETA
+      value:
+        codigo: PREGUNTA_INCOMPLETA
+        mensaje: "Hay preguntas incompletas: La pregunta 2 no tiene casos de prueba ocultos."
+        faltantes:
+          - La pregunta 2 no tiene casos de prueba ocultos.
     ErrorIdentificadorInvalido:
       summary: IDENTIFICADOR_INVALIDO
       value:

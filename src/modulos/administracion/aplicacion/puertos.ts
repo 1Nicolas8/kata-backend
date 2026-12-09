@@ -15,8 +15,37 @@ export interface AssessmentCreado {
   activo: boolean;
 }
 
+export interface LenguajePregunta {
+  id: number;
+  plantillaCodigo: string | null;
+}
+
+export interface NuevoCasoDePregunta {
+  entrada: string;
+  salidaEsperada: string;
+  esOculto: boolean;
+}
+
+export interface NuevaPreguntaCompleta {
+  titulo: string;
+  descripcion: string;
+  puntaje: number;
+  lenguajes: readonly LenguajePregunta[];
+  casos: readonly NuevoCasoDePregunta[];
+}
+
+export interface NuevoAssessmentCompleto extends NuevoAssessment {
+  preguntas: readonly NuevaPreguntaCompleta[];
+}
+
+export interface AssessmentCompletoCreado extends AssessmentCreado {
+  preguntas: Array<{ id: string; orden: number }>;
+}
+
 export interface RepositorioAssessments {
   crear(assessment: NuevoAssessment): Promise<AssessmentCreado>;
+  /** Inserta el assessment con todas sus preguntas, lenguajes y casos en una sola transacción. */
+  crearCompleto(assessment: NuevoAssessmentCompleto): Promise<AssessmentCompletoCreado>;
 }
 
 export interface NuevaPregunta {
@@ -24,7 +53,7 @@ export interface NuevaPregunta {
   titulo: string;
   descripcion: string;
   puntaje: number;
-  lenguajes: readonly number[];
+  lenguajes: readonly LenguajePregunta[];
 }
 
 export interface PreguntaCreada extends NuevaPregunta {
@@ -96,7 +125,7 @@ export interface PreguntaDetalle {
   titulo: string;
   descripcion: string;
   puntaje: number;
-  lenguajes: number[];
+  lenguajes: LenguajePregunta[];
   casos: CasoPruebaDetalle[];
 }
 

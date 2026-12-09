@@ -90,11 +90,12 @@ export class RepositorioConsultasPostgres implements RepositorioConsultasAdminis
         titulo: string;
         descripcion: string;
         puntaje: number;
-        lenguajes: number[];
+        lenguajes: PreguntaDetalle['lenguajes'];
         casos: PreguntaDetalle['casos'];
       }>(
         `SELECT p.id_pregunta, p.orden, p.titulo, p.descripcion, p.puntaje,
-                COALESCE((SELECT json_agg(l.id_lenguaje ORDER BY l.id_lenguaje)
+                COALESCE((SELECT json_agg(json_build_object('id', l.id_lenguaje, 'plantillaCodigo', l.plantilla_codigo)
+                                          ORDER BY l.id_lenguaje)
                             FROM pregunta_lenguajes l WHERE l.id_pregunta = p.id_pregunta), '[]'::json) AS lenguajes,
                 COALESCE((SELECT json_agg(json_build_object('id', c.id_caso, 'orden', c.orden, 'entrada', c.entrada,
                                                             'salidaEsperada', c.salida_esperada, 'esOculto', c.es_oculto)

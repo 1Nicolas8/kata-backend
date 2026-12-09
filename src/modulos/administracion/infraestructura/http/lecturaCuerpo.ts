@@ -22,3 +22,8 @@ export function leerLista(cuerpo: unknown, campo: string): readonly unknown[] | 
   const valor = (cuerpo as Record<string, unknown>)[campo];
   return Array.isArray(valor) ? valor : undefined;
 }
+
+export function leerValor(cuerpo: unknown, campo: string): unknown {
+  if (typeof cuerpo !== 'object' || cuerpo === null) return undefined;
+  return (cuerpo as Record<string, unknown>)[campo];
+}

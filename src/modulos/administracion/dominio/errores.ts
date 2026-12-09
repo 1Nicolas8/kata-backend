@@ -80,3 +80,34 @@ export class AssessmentIncompleto extends Error {
     this.faltantes = faltantes;
   }
 }
+
+export class PlantillaDemasiadoLarga extends Error {
+  constructor(longitudMaxima: number) {
+    super(`La plantilla de código no puede superar los ${longitudMaxima} caracteres.`);
+    this.name = 'PlantillaDemasiadoLarga';
+  }
+}
+
+export class PlantillaInvalida extends Error {
+  constructor() {
+    super('La plantilla de código debe ser un texto.');
+    this.name = 'PlantillaInvalida';
+  }
+}
+
+export class CantidadPreguntasInconsistente extends Error {
+  constructor(cantidadPreguntas: number, enviadas: number) {
+    super(`La cantidad de preguntas indicada (${cantidadPreguntas}) no coincide con las preguntas enviadas (${enviadas}).`);
+    this.name = 'CantidadPreguntasInconsistente';
+  }
+}
+
+export class PreguntaIncompleta extends Error {
+  readonly faltantes: readonly string[];
+
+  constructor(faltantes: readonly string[]) {
+    super(`Hay preguntas incompletas: ${faltantes.join(' ')}`);
+    this.name = 'PreguntaIncompleta';
+    this.faltantes = faltantes;
+  }
+}

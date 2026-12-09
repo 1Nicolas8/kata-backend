@@ -23,7 +23,7 @@ export interface DetalleAssessment {
     puntaje: number;
     estado: 'Sin responder' | 'Respondida';
     puntajeObtenido: number;
-    lenguajes: Array<{ id: number; nombre: string }>;
+    lenguajes: Array<{ id: number; nombre: string; plantillaCodigo: string | null }>;
     casosVisibles: Array<{ entrada: string; salidaEsperada: string }>;
   }>;
 }
@@ -93,7 +93,7 @@ async function armarDetalle(
       puntaje: p.puntaje,
       estado: p.respondida ? 'Respondida' : 'Sin responder',
       puntajeObtenido: p.puntajeObtenido,
-      lenguajes: p.lenguajes.map((id) => ({ id, nombre: nombreLenguaje(id) })),
+      lenguajes: p.lenguajes.map(({ id, plantillaCodigo }) => ({ id, nombre: nombreLenguaje(id), plantillaCodigo })),
       casosVisibles: p.casos.filter((c) => !c.esOculto).map((c) => ({ entrada: c.entrada, salidaEsperada: c.salidaEsperada })),
     })),
   };
