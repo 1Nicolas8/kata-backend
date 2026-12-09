@@ -2,9 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { Lenguaje } from '../dominio/catalogos.js';
 import type { ResultadoCaso, ResultadoEjecucion } from '../aplicacion/ejecutorCodigo.js';
-import { EjecutorDocker, type OpcionesEjecutorDocker } from './ejecutorDocker.js';
+import { EjecutorDocker, RUTA_DOCKER_POR_DEFECTO, type OpcionesEjecutorDocker } from './ejecutorDocker.js';
+
+const rutaDocker = process.env.RUTA_DOCKER ?? RUTA_DOCKER_POR_DEFECTO;
 
 const opcionesPrueba: OpcionesEjecutorDocker = {
+  rutaDocker,
   tiempoMaximoPorCasoMs: 1000,
   limitesPorLenguaje: {
     [Lenguaje.Java]: { memoriaMb: 512, procesos: 128 },
@@ -26,7 +29,7 @@ function casosDe(resultado: ResultadoEjecucion): ResultadoCaso[] {
 
 function contenedoresSandbox(): string[] {
   const salida = execFileSync(
-    'docker',
+    rutaDocker,
     ['ps', '-a', '--filter', 'name=kata-sandbox-', '--format', '{{.Names}}'],
     { encoding: 'utf-8' },
   );
