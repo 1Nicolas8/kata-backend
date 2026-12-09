@@ -3,6 +3,7 @@ import type { DependenciasInicioSesion } from './modulos/autenticacion/aplicacio
 import { crearRutasAutenticacion } from './modulos/autenticacion/infraestructura/http/rutasAutenticacion.js';
 import { crearRutasAdministracion } from './modulos/administracion/infraestructura/http/rutasAdministracion.js';
 import type {
+  RepositorioAsignaciones,
   RepositorioAssessments,
   RepositorioCasosPrueba,
   RepositorioPreguntas,
@@ -13,6 +14,7 @@ export type DependenciasApp = DependenciasInicioSesion & {
   repositorioAssessments?: RepositorioAssessments;
   repositorioPreguntas?: RepositorioPreguntas;
   repositorioCasosPrueba?: RepositorioCasosPrueba;
+  repositorioAsignaciones?: RepositorioAsignaciones;
 };
 
 export function crearApp(dependencias: DependenciasApp): Express {

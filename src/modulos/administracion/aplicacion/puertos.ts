@@ -51,3 +51,14 @@ export interface CasoPruebaCreado extends NuevoCasoPrueba {
 export interface RepositorioCasosPrueba {
   crear(caso: NuevoCasoPrueba): Promise<CasoPruebaCreado>;
 }
+
+export interface AsignacionCreada {
+  id: string;
+  idAssessment: string;
+  idCandidato: string;
+  estado: 'Pendiente';
+}
+
+export interface RepositorioAsignaciones {
+  asignar(idAssessment: string, idsCandidatos: readonly string[]): Promise<AsignacionCreada[]>;
+}

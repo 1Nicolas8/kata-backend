@@ -2,6 +2,7 @@ import pg from 'pg';
 import { apagarOrdenadamente } from './apagado.js';
 import { crearApp } from './app.js';
 import { leerConfiguracionServidor } from './configuracionServidor.js';
+import { RepositorioAsignacionesPostgres } from './modulos/administracion/infraestructura/repositorioAsignacionesPostgres.js';
 import { RepositorioAssessmentsPostgres } from './modulos/administracion/infraestructura/repositorioAssessmentsPostgres.js';
 import { RepositorioCasosPruebaPostgres } from './modulos/administracion/infraestructura/repositorioCasosPruebaPostgres.js';
 import { RepositorioPreguntasPostgres } from './modulos/administracion/infraestructura/repositorioPreguntasPostgres.js';
@@ -17,6 +18,7 @@ function arrancar(): void {
     repositorioAssessments: new RepositorioAssessmentsPostgres(pool),
     repositorioPreguntas: new RepositorioPreguntasPostgres(pool),
     repositorioCasosPrueba: new RepositorioCasosPruebaPostgres(pool),
+    repositorioAsignaciones: new RepositorioAsignacionesPostgres(pool),
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),
   });

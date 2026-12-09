@@ -1,6 +1,9 @@
 import type { ErrorRequestHandler } from 'express';
 import {
+  AsignacionDuplicada,
+  AssessmentIncompleto,
   AssessmentNoEncontrado,
+  CandidatoNoEncontrado,
   IdentificadorInvalido,
   LenguajeNoPermitido,
   LimitePreguntasAlcanzado,
@@ -22,7 +25,7 @@ import {
 
 export interface RespuestaError {
   estado: number;
-  cuerpo: { codigo: string; mensaje: string; campos?: string[] };
+  cuerpo: { codigo: string; mensaje: string; campos?: string[]; faltantes?: string[] };
 }
 
 function respuesta(estado: number, codigo: string, error: Error): RespuestaError {
@@ -52,6 +55,14 @@ export function traducirError(error: unknown): RespuestaError {
   if (error instanceof IdentificadorInvalido) return respuesta(400, 'IDENTIFICADOR_INVALIDO', error);
   if (error instanceof AssessmentNoEncontrado) return respuesta(404, 'ASSESSMENT_NO_ENCONTRADO', error);
   if (error instanceof PreguntaNoEncontrada) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA', error);
+  if (error instanceof CandidatoNoEncontrado) return respuesta(404, 'CANDIDATO_NO_ENCONTRADO', error);
+  if (error instanceof AsignacionDuplicada) return respuesta(409, 'ASIGNACION_DUPLICADA', error);
+  if (error instanceof AssessmentIncompleto) {
+    return {
+      estado: 409,
+      cuerpo: { codigo: 'ASSESSMENT_INCOMPLETO', mensaje: error.message, faltantes: [...error.faltantes] },
+    };
+  }
   if (error instanceof LimitePreguntasAlcanzado) return respuesta(409, 'LIMITE_PREGUNTAS_ALCANZADO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);

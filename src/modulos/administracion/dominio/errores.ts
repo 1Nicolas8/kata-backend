@@ -56,3 +56,27 @@ export class LimitePreguntasAlcanzado extends Error {
     this.name = 'LimitePreguntasAlcanzado';
   }
 }
+
+export class CandidatoNoEncontrado extends Error {
+  constructor() {
+    super('Alguno de los candidatos indicados no existe.');
+    this.name = 'CandidatoNoEncontrado';
+  }
+}
+
+export class AsignacionDuplicada extends Error {
+  constructor() {
+    super('El assessment ya está asignado a alguno de los candidatos indicados.');
+    this.name = 'AsignacionDuplicada';
+  }
+}
+
+export class AssessmentIncompleto extends Error {
+  readonly faltantes: readonly string[];
+
+  constructor(faltantes: readonly string[]) {
+    super(`El assessment está incompleto y no puede asignarse: ${faltantes.join(' ')}`);
+    this.name = 'AssessmentIncompleto';
+    this.faltantes = faltantes;
+  }
+}

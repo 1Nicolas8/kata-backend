@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { crearAssessment } from '../../aplicacion/crearAssessment.js';
 import type {
+  RepositorioAsignaciones,
   RepositorioAssessments,
   RepositorioCasosPrueba,
   RepositorioPreguntas,
@@ -12,6 +13,7 @@ import { Rol } from '../../../autenticacion/dominio/roles.js';
 import { crearMiddlewareAutenticacion } from '../../../autenticacion/infraestructura/http/middlewareAutenticacion.js';
 import { exigirRol } from '../../../autenticacion/infraestructura/http/middlewareRol.js';
 import { leerNumero, leerTexto } from './lecturaCuerpo.js';
+import { registrarRutasAsignaciones } from './rutasAsignaciones.js';
 import { registrarRutasPreguntas } from './rutasPreguntas.js';
 
 export type DependenciasAdministracion = DependenciasRegistro & {
@@ -19,6 +21,7 @@ export type DependenciasAdministracion = DependenciasRegistro & {
   repositorioAssessments?: RepositorioAssessments;
   repositorioPreguntas?: RepositorioPreguntas;
   repositorioCasosPrueba?: RepositorioCasosPrueba;
+  repositorioAsignaciones?: RepositorioAsignaciones;
 };
 
 export function crearRutasAdministracion(dependencias: DependenciasAdministracion): Router {
@@ -75,6 +78,10 @@ export function crearRutasAdministracion(dependencias: DependenciasAdministracio
     );
   }
   registrarRutasPreguntas(router, dependencias, [
+    crearMiddlewareAutenticacion({ emisorToken: dependencias.emisorToken }),
+    exigirRol(Rol.Administrador),
+  ]);
+  registrarRutasAsignaciones(router, dependencias, [
     crearMiddlewareAutenticacion({ emisorToken: dependencias.emisorToken }),
     exigirRol(Rol.Administrador),
   ]);
