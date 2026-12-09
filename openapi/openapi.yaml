@@ -1518,7 +1518,7 @@ paths:
                   value:
                     habilitada: true
                     host: https://posthog.ejemplo.com
-                    token: phc_token_publico_de_ejemplo
+                    token: token-publico-de-ejemplo
                 deshabilitada:
                   summary: Grabación no configurada
                   value:
