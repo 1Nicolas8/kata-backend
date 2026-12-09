@@ -40,20 +40,20 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
-      - name: Migrar el esquema con Flyway
+      - name: Migrate the schema with Flyway
         run: |
           docker run --rm --network host \
             -e FLYWAY_URL=jdbc:postgresql://localhost:5432/kata_ci \
             -e FLYWAY_USER=kata -e FLYWAY_PASSWORD=kata_ci \
             -v "$PWD/kata-database:/flyway/project" -w /flyway/project \
             flyway/flyway:11.20.3 -configFiles=flyway.toml migrate
-      - name: Construir las imágenes del entorno aislado
+      - name: Build the sandbox images
         run: |
           for lenguaje in java javascript python; do
-            docker build -t "kata-sandbox-${lenguaje}:1" "imagenes/${lenguaje}"
+            docker build -t "kata-sandbox-${lenguaje}:1" "images/"
           done
-      - name: Pruebas unitarias y de integración con cobertura
-        run: npm run test:cobertura:completa
+      - name: Unit and integration tests with coverage
+        run: npm run test:coverage:full
       - uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

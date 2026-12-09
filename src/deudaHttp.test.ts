@@ -2,20 +2,20 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crearApp } from './app.js';
-import type { HasheadorClave, RepositorioUsuarios } from './modulos/autenticacion/aplicacion/puertos.js';
-import { Rol } from './modulos/autenticacion/dominio/roles.js';
-import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
+import type { PasswordHasher, UsuarioRepository } from './modules/authentication/application/ports.js';
+import { Rol } from './modules/authentication/domain/roles.js';
+import { JwtTokenIssuer } from './modules/authentication/infrastructure/jwtTokenIssuer.js';
 
-const emisor = new EmisorJwt({ llave: 'llave-de-prueba-con-al-menos-32-bytes!!', reloj: () => new Date('2030-01-01T10:00:00Z') });
-const repositorioUsuarios: RepositorioUsuarios = {
+const tokenIssuer = new JwtTokenIssuer({ llave: 'llave-de-prueba-con-al-menos-32-bytes!!', clock: () => new Date('2030-01-01T10:00:00Z') });
+const usuarioRepository: UsuarioRepository = {
   buscarPorCorreo: async () => null,
   crear: async (n) => ({ id: 'u-9', ...n }),
 };
-const hasheador: HasheadorClave = { hashear: async (c) => `hash:${c}`, verificar: async () => false };
+const passwordHasher: PasswordHasher = { hashear: async (c) => `hash:${c}`, verificar: async () => false };
 
 const servidores: Server[] = [];
 async function levantar(): Promise<string> {
-  const app = crearApp({ repositorioUsuarios, hasheador, emisorToken: emisor });
+  const app = crearApp({ usuarioRepository, passwordHasher, tokenIssuer: tokenIssuer });
   const servidor = await new Promise<Server>((resolver) => {
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
@@ -41,7 +41,7 @@ describe('Seguridad y salud de la capa HTTP · ruta inexistente', () => {
 describe('HU-R1-002 · Esquema Bearer sin distinguir mayúsculas (HTTP)', () => {
   it.each(['Bearer', 'bearer', 'BEARER'])('acepta el esquema %s con un solo espacio', async (esquema) => {
     const base = await levantar();
-    const token = await emisor.emitir({ sub: 'u-1', rol: Rol.Administrador });
+    const token = await tokenIssuer.emitir({ sub: 'u-1', rol: Rol.Administrador });
     const respuesta = await fetch(`${base}/api/administracion/candidatos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `${esquema} ${token}` },
@@ -52,7 +52,7 @@ describe('HU-R1-002 · Esquema Bearer sin distinguir mayúsculas (HTTP)', () => 
 
   it('rechaza con más de un espacio entre esquema y token', async () => {
     const base = await levantar();
-    const token = await emisor.emitir({ sub: 'u-1', rol: Rol.Administrador });
+    const token = await tokenIssuer.emitir({ sub: 'u-1', rol: Rol.Administrador });
     const respuesta = await fetch(`${base}/api/administracion/candidatos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `bearer  ${token}` },

@@ -3,12 +3,12 @@ import type { Server } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crearApp } from './app.js';
-import type { HasheadorClave, RepositorioUsuarios, UsuarioRegistrado } from './modulos/autenticacion/aplicacion/puertos.js';
-import { Rol } from './modulos/autenticacion/dominio/roles.js';
-import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
-import { crearMiddlewareAutenticacion } from './modulos/autenticacion/infraestructura/http/middlewareAutenticacion.js';
-import { exigirRol } from './modulos/autenticacion/infraestructura/http/middlewareRol.js';
-import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
+import type { PasswordHasher, UsuarioRepository, UsuarioRegistrado } from './modules/authentication/application/ports.js';
+import { Rol } from './modules/authentication/domain/roles.js';
+import { JwtTokenIssuer } from './modules/authentication/infrastructure/jwtTokenIssuer.js';
+import { createAuthenticationMiddleware } from './modules/authentication/infrastructure/http/authenticationMiddleware.js';
+import { requireRole } from './modules/authentication/infrastructure/http/roleMiddleware.js';
+import { errorHandler } from './modules/authentication/infrastructure/http/errorTranslator.js';
 
 const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
 const ahora = new Date('2030-01-01T10:00:00Z');
@@ -18,13 +18,13 @@ const usuarios: UsuarioRegistrado[] = [
   { id: 'u-2', nombre: 'Carlos Candidato', correo: 'carlos@ejemplo.com', hashClave: 'hash:OtraClave123', rol: Rol.Candidato },
 ];
 
-const repositorioUsuarios: RepositorioUsuarios = {
+const usuarioRepository: UsuarioRepository = {
   buscarPorCorreo: async (correo) => usuarios.find((u) => u.correo === correo) ?? null,
   crear: async () => {
     throw new Error('no usado');
   },
 };
-const hasheador: HasheadorClave = {
+const passwordHasher: PasswordHasher = {
   hashear: async (clave) => `hash:${clave}`,
   verificar: async (clave, hash) => hash === `hash:${clave}`,
 };
@@ -41,11 +41,11 @@ afterEach(async () => {
   await Promise.all(servidores.splice(0).map((s) => new Promise((r) => s.close(r))));
 });
 
-function emisorCon(reloj: () => Date): EmisorJwt {
-  return new EmisorJwt({ llave, reloj });
+function emisorCon(clock: () => Date): JwtTokenIssuer {
+  return new JwtTokenIssuer({ llave, clock });
 }
-function appCompleta(reloj: () => Date = () => ahora): express.Express {
-  return crearApp({ repositorioUsuarios, hasheador, emisorToken: emisorCon(reloj) });
+function appCompleta(clock: () => Date = () => ahora): express.Express {
+  return crearApp({ usuarioRepository, passwordHasher, tokenIssuer: emisorCon(clock) });
 }
 function iniciarSesion(base: string, cuerpo: string, tipo = 'application/json'): Promise<Response> {
   return fetch(`${base}/api/autenticacion/inicio-sesion`, {
@@ -105,14 +105,14 @@ describe('HU-R1-001 · Campos obligatorios (HTTP)', () => {
 
 describe('HU-R1-001 · Sesión expirada (HTTP)', () => {
   it('responde 401 SESION_EXPIRADA con un token vencido según el reloj inyectado', async () => {
-    const emisor = emisorCon(() => ahora);
-    const token = await emisor.emitir({ sub: 'u-2', rol: Rol.Candidato });
+    const tokenIssuer = emisorCon(() => ahora);
+    const token = await tokenIssuer.emitir({ sub: 'u-2', rol: Rol.Candidato });
     const relojAdelantado = () => new Date(ahora.getTime() + 61 * 60 * 1000);
     const app = express();
-    app.get('/protegida', crearMiddlewareAutenticacion({ emisorToken: emisorCon(relojAdelantado) }), (_req, res) => {
+    app.get('/protegida', createAuthenticationMiddleware({ tokenIssuer: emisorCon(relojAdelantado) }), (_req, res) => {
       res.json({ ok: true });
     });
-    app.use(manejadorErrores);
+    app.use(errorHandler);
     const base = await levantar(app);
     const respuesta = await fetch(`${base}/protegida`, { headers: { Authorization: `Bearer ${token}` } });
     expect(respuesta.status).toBe(401);
@@ -121,32 +121,32 @@ describe('HU-R1-001 · Sesión expirada (HTTP)', () => {
 });
 
 describe('HU-R1-001 · Acceso no autorizado por rol (HTTP)', () => {
-  async function appConRutaAdmin(): Promise<{ base: string; emisor: EmisorJwt }> {
-    const emisor = emisorCon(() => ahora);
+  async function appConRutaAdmin(): Promise<{ base: string; tokenIssuer: JwtTokenIssuer }> {
+    const tokenIssuer = emisorCon(() => ahora);
     const app = express();
     app.get(
       '/solo-admin',
-      crearMiddlewareAutenticacion({ emisorToken: emisor }),
-      exigirRol(Rol.Administrador),
+      createAuthenticationMiddleware({ tokenIssuer: tokenIssuer }),
+      requireRole(Rol.Administrador),
       (req, res) => {
         res.json({ sub: req.sesion?.sub });
       },
     );
-    app.use(manejadorErrores);
-    return { base: await levantar(app), emisor };
+    app.use(errorHandler);
+    return { base: await levantar(app), tokenIssuer };
   }
 
   it('responde 403 para un candidato en una ruta de administrador', async () => {
-    const { base, emisor } = await appConRutaAdmin();
-    const token = await emisor.emitir({ sub: 'u-2', rol: Rol.Candidato });
+    const { base, tokenIssuer } = await appConRutaAdmin();
+    const token = await tokenIssuer.emitir({ sub: 'u-2', rol: Rol.Candidato });
     const respuesta = await fetch(`${base}/solo-admin`, { headers: { Authorization: `Bearer ${token}` } });
     expect(respuesta.status).toBe(403);
     expect(await respuesta.json()).toMatchObject({ codigo: 'ACCESO_DENEGADO' });
   });
 
   it('permite al administrador y deja la sesión en la petición', async () => {
-    const { base, emisor } = await appConRutaAdmin();
-    const token = await emisor.emitir({ sub: 'u-1', rol: Rol.Administrador });
+    const { base, tokenIssuer } = await appConRutaAdmin();
+    const token = await tokenIssuer.emitir({ sub: 'u-1', rol: Rol.Administrador });
     const respuesta = await fetch(`${base}/solo-admin`, { headers: { Authorization: `Bearer ${token}` } });
     expect(respuesta.status).toBe(200);
     expect(await respuesta.json()).toEqual({ sub: 'u-1' });
@@ -156,10 +156,10 @@ describe('HU-R1-001 · Acceso no autorizado por rol (HTTP)', () => {
 describe('HU-R1-002 · Acceso posterior al cierre (HTTP)', () => {
   async function appProtegida(): Promise<string> {
     const app = express();
-    app.get('/protegida', crearMiddlewareAutenticacion({ emisorToken: emisorCon(() => ahora) }), (_req, res) => {
+    app.get('/protegida', createAuthenticationMiddleware({ tokenIssuer: emisorCon(() => ahora) }), (_req, res) => {
       res.json({ ok: true });
     });
-    app.use(manejadorErrores);
+    app.use(errorHandler);
     return levantar(app);
   }
 
@@ -214,7 +214,7 @@ describe('Seguridad y salud de la capa HTTP', () => {
     app.get('/falla', () => {
       throw new Error('detalle interno secreto en /ruta/interna');
     });
-    app.use(manejadorErrores);
+    app.use(errorHandler);
     const base = await levantar(app);
     const respuesta = await fetch(`${base}/falla`);
     expect(respuesta.status).toBe(500);

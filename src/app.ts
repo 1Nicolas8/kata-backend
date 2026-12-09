@@ -1,33 +1,33 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
-import type { DependenciasInicioSesion } from './modulos/autenticacion/aplicacion/iniciarSesion.js';
-import { crearRutasAutenticacion } from './modulos/autenticacion/infraestructura/http/rutasAutenticacion.js';
-import { crearRutasAdministracion } from './modulos/administracion/infraestructura/http/rutasAdministracion.js';
+import type { IniciarSesionDependencies } from './modules/authentication/application/iniciarSesion.js';
+import { createAutenticacionRoutes } from './modules/authentication/infrastructure/http/autenticacionRoutes.js';
+import { createAdministracionRoutes } from './modules/administration/infrastructure/http/administracionRoutes.js';
 import type {
-  RepositorioAsignaciones,
-  RepositorioAssessments,
-  RepositorioCasosPrueba,
-  RepositorioConsultasAdministrador,
-  RepositorioPreguntas,
-} from './modulos/administracion/aplicacion/puertos.js';
-import type { EjecutorCodigo } from './modulos/calificacion/aplicacion/ejecutorCodigo.js';
-import type { Reloj, RepositorioEnvios, RepositorioPresentacion, RepositorioResultados } from './modulos/presentacion/aplicacion/puertos.js';
-import { crearRutasPresentacion } from './modulos/presentacion/infraestructura/http/rutasPresentacion.js';
-import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
+  AsignacionRepository,
+  AssessmentRepository,
+  CasoPruebaRepository,
+  AdministradorConsultasRepository,
+  PreguntaRepository,
+} from './modules/administration/application/ports.js';
+import type { CodeExecutor } from './modules/grading/application/codeExecutor.js';
+import type { Clock, EnvioRepository, PresentacionRepository, ResultadoRepository } from './modules/presentation/application/ports.js';
+import { createPresentacionRoutes } from './modules/presentation/infrastructure/http/presentacionRoutes.js';
+import { errorHandler } from './modules/authentication/infrastructure/http/errorTranslator.js';
 
-export type DependenciasApp = DependenciasInicioSesion & {
-  repositorioAssessments?: RepositorioAssessments;
-  repositorioPreguntas?: RepositorioPreguntas;
-  repositorioCasosPrueba?: RepositorioCasosPrueba;
-  repositorioAsignaciones?: RepositorioAsignaciones;
-  repositorioConsultas?: RepositorioConsultasAdministrador;
-  repositorioPresentacion?: RepositorioPresentacion;
-  repositorioEnvios?: RepositorioEnvios;
-  repositorioResultados?: RepositorioResultados;
-  ejecutor?: EjecutorCodigo;
-  reloj?: Reloj;
+export type AppDependencies = IniciarSesionDependencies & {
+  assessmentRepository?: AssessmentRepository;
+  preguntaRepository?: PreguntaRepository;
+  casoPruebaRepository?: CasoPruebaRepository;
+  asignacionRepository?: AsignacionRepository;
+  consultasRepository?: AdministradorConsultasRepository;
+  presentacionRepository?: PresentacionRepository;
+  envioRepository?: EnvioRepository;
+  resultadoRepository?: ResultadoRepository;
+  executor?: CodeExecutor;
+  clock?: Clock;
 };
 
-export function crearApp(dependencias: DependenciasApp): Express {
+export function crearApp(dependencies: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
@@ -43,15 +43,15 @@ export function crearApp(dependencias: DependenciasApp): Express {
   app.get('/api/salud', (_req, res) => {
     res.json({ estado: 'ok' });
   });
-  app.use('/api/autenticacion', crearRutasAutenticacion(dependencias));
+  app.use('/api/autenticacion', createAutenticacionRoutes(dependencies));
 
-  app.use('/api/administracion', crearRutasAdministracion(dependencias));
+  app.use('/api/administracion', createAdministracionRoutes(dependencies));
 
-  app.use('/api/presentacion', crearRutasPresentacion(dependencias));
+  app.use('/api/presentacion', createPresentacionRoutes(dependencies));
 
   app.use((_req, res) => {
     res.status(404).json({ codigo: 'RUTA_NO_ENCONTRADA', mensaje: 'La ruta solicitada no existe.' });
   });
-  app.use(manejadorErrores);
+  app.use(errorHandler);
   return app;
 }

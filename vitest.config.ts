@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts', 'scripts/**/*.ts'],
-      exclude: ['**/*.test.ts', 'src/servidor.ts', 'scripts/crearAdministrador.ts'],
+      exclude: ['**/*.test.ts', 'src/server.ts', 'scripts/createAdmin.ts'],
       reporter: ['text-summary', 'lcov'],
     },
   },

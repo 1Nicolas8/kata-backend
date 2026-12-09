@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "crear-administrador": "node dist/scripts/crearAdministrador.js",
-    "test": "vitest run --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
-    "test:cobertura": "vitest run --coverage --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
-    "test:cobertura:completa": "vitest run --coverage --reporter=dot --exclude 'node_modules/**'",
-    "test:integracion": "vitest run --reporter=dot .integracion.test.ts --passWithNoTests"
+    "create-admin": "node dist/scripts/createAdmin.js",
+    "test": "vitest run --reporter=dot --exclude '**/*.integration.test.ts' --exclude 'node_modules/**'",
+    "test:coverage": "vitest run --coverage --reporter=dot --exclude '**/*.integration.test.ts' --exclude 'node_modules/**'",
+    "test:coverage:full": "vitest run --coverage --reporter=dot --exclude 'node_modules/**'",
+    "test:integration": "vitest run --reporter=dot .integration.test.ts --passWithNoTests"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
