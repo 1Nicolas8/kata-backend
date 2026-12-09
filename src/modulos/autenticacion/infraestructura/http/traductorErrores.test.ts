@@ -9,6 +9,14 @@ import {
   SesionExpirada,
   TokenInvalido,
 } from '../../dominio/errores.js';
+import {
+  AssessmentNoEncontrado,
+  IdentificadorInvalido,
+  LenguajeNoPermitido,
+  LimitePreguntasAlcanzado,
+  PreguntaNoEncontrada,
+  TituloPreguntaInvalido,
+} from '../../../administracion/dominio/errores.js';
 import { traducirError } from './traductorErrores.js';
 
 describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
@@ -21,6 +29,12 @@ describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
     [new CorreoYaRegistrado(), 409, 'CORREO_YA_REGISTRADO'],
     [new CorreoInvalido(), 400, 'CORREO_INVALIDO'],
     [new ClaveInvalida(), 400, 'CLAVE_INVALIDA'],
+    [new TituloPreguntaInvalido(150), 400, 'TITULO_INVALIDO'],
+    [new LenguajeNoPermitido(), 400, 'LENGUAJE_NO_PERMITIDO'],
+    [new IdentificadorInvalido('idAssessment'), 400, 'IDENTIFICADOR_INVALIDO'],
+    [new AssessmentNoEncontrado(), 404, 'ASSESSMENT_NO_ENCONTRADO'],
+    [new PreguntaNoEncontrada(), 404, 'PREGUNTA_NO_ENCONTRADA'],
+    [new LimitePreguntasAlcanzado(3), 409, 'LIMITE_PREGUNTAS_ALCANZADO'],
   ])('%o se traduce a %i %s', (error, estado, codigo) => {
     const respuesta = traducirError(error);
     expect(respuesta.estado).toBe(estado);

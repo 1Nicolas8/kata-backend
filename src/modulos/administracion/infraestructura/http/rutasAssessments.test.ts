@@ -132,3 +132,29 @@ describe('HU-R1-001 · Acceso no autorizado por rol (HTTP) aplicado a la creaci�
     expect(guardados).toHaveLength(0);
   });
 });
+
+describe('HU-R1-004 · Tope de valores numéricos (HTTP)', () => {
+  it.each([
+    ['tiempo límite 601', { tiempoLimiteMin: 601 }, ['tiempoLimiteMin']],
+    ['cantidad de preguntas 51', { cantidadPreguntas: 51 }, ['cantidadPreguntas']],
+    ['tiempo límite 40000', { tiempoLimiteMin: 40000 }, ['tiempoLimiteMin']],
+  ])('%s responde 400 VALORES_NUMERICOS_INVALIDOS', async (_nombre, cambio, campos) => {
+    const { base, guardados } = await levantar();
+    const respuesta = await crear(base, { ...valido, ...cambio }, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    const cuerpo = (await respuesta.json()) as { codigo: string; campos: string[] };
+    expect(cuerpo.codigo).toBe('VALORES_NUMERICOS_INVALIDOS');
+    expect(cuerpo.campos).toEqual(campos);
+    expect(guardados).toHaveLength(0);
+  });
+
+  it('acepta 600 minutos y 50 preguntas', async () => {
+    const { base } = await levantar();
+    const respuesta = await crear(
+      base,
+      { ...valido, tiempoLimiteMin: 600, cantidadPreguntas: 50 },
+      await tokenDe(Rol.Administrador),
+    );
+    expect(respuesta.status).toBe(201);
+  });
+});

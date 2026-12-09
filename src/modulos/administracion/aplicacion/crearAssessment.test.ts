@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CamposObligatorios } from '../../autenticacion/dominio/errores.js';
+import { CANTIDAD_PREGUNTAS_MAXIMA, TIEMPO_LIMITE_MAXIMO_MIN } from '../dominio/assessment.js';
 import { NombreAssessmentInvalido, ValoresNumericosInvalidos } from '../dominio/errores.js';
 import { crearAssessment, type SolicitudAssessment } from './crearAssessment.js';
 import type { NuevoAssessment, RepositorioAssessments } from './puertos.js';
@@ -88,6 +89,41 @@ describe('HU-R1-004 · Valores numéricos inválidos', () => {
     const error = await crearAssessment({ ...valida, ...cambio }, dependencias).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ValoresNumericosInvalidos);
     expect((error as ValoresNumericosInvalidos).campos).toEqual(campos);
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe('HU-R1-004 · Tope de valores numéricos', () => {
+  it('fija los máximos en 600 minutos y 50 preguntas', () => {
+    expect(TIEMPO_LIMITE_MAXIMO_MIN).toBe(600);
+    expect(CANTIDAD_PREGUNTAS_MAXIMA).toBe(50);
+  });
+
+  it('acepta el tiempo límite y la cantidad de preguntas máximos', async () => {
+    const { dependencias, crear } = preparar();
+    await crearAssessment(
+      { ...valida, tiempoLimiteMin: TIEMPO_LIMITE_MAXIMO_MIN, cantidadPreguntas: CANTIDAD_PREGUNTAS_MAXIMA },
+      dependencias,
+    );
+    expect(crear).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['tiempo límite máximo + 1', { tiempoLimiteMin: TIEMPO_LIMITE_MAXIMO_MIN + 1 }, ['tiempoLimiteMin']],
+    ['tiempo límite que desborda smallint', { tiempoLimiteMin: 32768 }, ['tiempoLimiteMin']],
+    ['cantidad de preguntas máximo + 1', { cantidadPreguntas: CANTIDAD_PREGUNTAS_MAXIMA + 1 }, ['cantidadPreguntas']],
+    ['cantidad de preguntas que desborda smallint', { cantidadPreguntas: 32768 }, ['cantidadPreguntas']],
+    [
+      'ambos por encima del máximo',
+      { tiempoLimiteMin: TIEMPO_LIMITE_MAXIMO_MIN + 1, cantidadPreguntas: CANTIDAD_PREGUNTAS_MAXIMA + 1 },
+      ['tiempoLimiteMin', 'cantidadPreguntas'],
+    ],
+  ])('%s falla con ValoresNumericosInvalidos y no guarda nada', async (_nombre, cambio, campos) => {
+    const { dependencias, crear } = preparar();
+    const error = await crearAssessment({ ...valida, ...cambio }, dependencias).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ValoresNumericosInvalidos);
+    expect((error as ValoresNumericosInvalidos).campos).toEqual(campos);
+    expect((error as ValoresNumericosInvalidos).message).toContain('máximo');
     expect(crear).not.toHaveBeenCalled();
   });
 });
