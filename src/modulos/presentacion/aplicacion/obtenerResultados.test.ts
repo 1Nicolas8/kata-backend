@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IdentificadorInvalido } from '../../administracion/dominio/errores.js';
 import { AsignacionNoEncontrada, AssessmentNoFinalizado } from '../dominio/errores.js';
 import { obtenerResultados } from './obtenerResultados.js';
@@ -13,8 +13,14 @@ const pregunta = (id: string, orden: number, extra: Partial<ResultadoPregunta> =
   id, orden, titulo: `Pregunta ${orden}`, puntaje: 10, respondida: true, casosExitosos: 2, casosTotales: 2, puntajeObtenido: 10, ...extra,
 });
 
-function entorno(opciones: { idEstado?: number; propietario?: string; preguntas?: ResultadoPregunta[]; fechaFin?: Date | null } = {}) {
-  const { idEstado = 3, propietario = idCandidato, fechaFin = fin } = opciones;
+const en = (segundos: number) => () => new Date(inicio.getTime() + segundos * 1000);
+
+function entorno(
+  opciones: { idEstado?: number; propietario?: string; preguntas?: ResultadoPregunta[]; fechaFin?: Date | null; reloj?: () => Date } = {},
+) {
+  const { propietario = idCandidato, reloj = en(10) } = opciones;
+  let { idEstado = 3, fechaFin = fin } = opciones;
+  const finalizaciones: Array<[string, string, Date]> = [];
   const preguntas = opciones.preguntas ?? [pregunta('p1', 1), pregunta('p2', 2, { casosExitosos: 1, puntajeObtenido: 5 })];
   const consultas: Array<[string, string]> = [];
   const repositorioPresentacion = {
@@ -22,6 +28,11 @@ function entorno(opciones: { idEstado?: number; propietario?: string; preguntas?
       candidato === propietario
         ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin, nombre: 'Algoritmos', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length }
         : null,
+    finalizar: async (id: string, candidato: string, fecha: Date) => {
+      finalizaciones.push([id, candidato, fecha]);
+      idEstado = 3;
+      fechaFin = fecha;
+    },
   } as RepositorioPresentacion;
   const repositorioResultados: RepositorioResultados = {
     listarResultadosPreguntas: async (id, candidato) => {
@@ -29,7 +40,7 @@ function entorno(opciones: { idEstado?: number; propietario?: string; preguntas?
       return preguntas;
     },
   };
-  return { dependencias: { repositorioPresentacion, repositorioResultados }, consultas };
+  return { dependencias: { repositorioPresentacion, repositorioResultados, reloj }, consultas, finalizaciones };
 }
 const solicitud = (extra: { idAsignacion?: string } = {}) => ({ idAsignacion, idCandidato, ...extra });
 
@@ -44,12 +55,19 @@ describe('HU-R1-015 · Resumen de resultados', () => {
     });
   });
 
-  it('solo está disponible para asignaciones finalizadas: Pendiente y En curso se rechazan', async () => {
+  it('solo está disponible para asignaciones finalizadas: Pendiente y En curso con tiempo vigente se rechazan', async () => {
     for (const idEstado of [1, 2]) {
-      const { dependencias, consultas } = entorno({ idEstado });
+      const { dependencias, consultas, finalizaciones } = entorno({ idEstado, fechaFin: null });
       await expect(obtenerResultados(solicitud(), dependencias)).rejects.toBeInstanceOf(AssessmentNoFinalizado);
       expect(consultas).toEqual([]);
+      expect(finalizaciones).toEqual([]);
     }
+  });
+
+  it('Pendiente sigue rechazada aunque el reloj esté muy adelantado', async () => {
+    const { dependencias, finalizaciones } = entorno({ idEstado: 1, fechaFin: null, reloj: en(100_000) });
+    await expect(obtenerResultados(solicitud(), dependencias)).rejects.toBeInstanceOf(AssessmentNoFinalizado);
+    expect(finalizaciones).toEqual([]);
   });
 
   it('rechaza una asignación ajena como no encontrada', async () => {
@@ -108,5 +126,40 @@ describe('HU-R1-015 · Detalle por pregunta', () => {
     const texto = JSON.stringify(await obtenerResultados(solicitud(), dependencias));
     expect(texto).not.toContain('SECRETO');
     expect(texto).not.toMatch(/entrada|salida|codigo/i);
+  });
+});
+
+describe('HU-R1-015 · Resultados de un assessment vencido que el cierre automático aún no procesó', () => {
+  const limite = new Date('2030-01-01T10:30:00.000Z');
+
+  it('a un segundo del final sigue En curso: se rechaza y no se finaliza', async () => {
+    const { dependencias, finalizaciones } = entorno({ idEstado: 2, fechaFin: null, reloj: en(1799) });
+    await expect(obtenerResultados(solicitud(), dependencias)).rejects.toBeInstanceOf(AssessmentNoFinalizado);
+    expect(finalizaciones).toEqual([]);
+  });
+
+  it('vencida hace un segundo: finaliza con fecha fin igual al límite y devuelve los resultados', async () => {
+    const { dependencias, finalizaciones } = entorno({ idEstado: 2, fechaFin: null, reloj: en(1801) });
+    const r = await obtenerResultados(solicitud(), dependencias);
+    expect(finalizaciones).toEqual([[idAsignacion, idCandidato, limite]]);
+    expect(r).toMatchObject({ estado: 'Finalizada', fechaFin: limite.toISOString(), tiempoConsumidoSegundos: 1800 });
+  });
+
+  it('justo en el límite: se considera vencida y finaliza', async () => {
+    const { dependencias, finalizaciones } = entorno({ idEstado: 2, fechaFin: null, reloj: en(1800) });
+    const r = await obtenerResultados(solicitud(), dependencias);
+    expect(finalizaciones).toEqual([[idAsignacion, idCandidato, limite]]);
+    expect(r.fechaFin).toBe(limite.toISOString());
+  });
+
+  it('dos consultas seguidas no cambian la fecha fin', async () => {
+    const reloj = vi.fn(en(1801));
+    const { dependencias, finalizaciones } = entorno({ idEstado: 2, fechaFin: null, reloj });
+    const primera = await obtenerResultados(solicitud(), dependencias);
+    reloj.mockImplementation(en(5000));
+    const segunda = await obtenerResultados(solicitud(), dependencias);
+    expect(finalizaciones).toHaveLength(1);
+    expect(segunda.fechaFin).toBe(primera.fechaFin);
+    expect(segunda.fechaFin).toBe(limite.toISOString());
   });
 });

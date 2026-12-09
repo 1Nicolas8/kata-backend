@@ -296,6 +296,7 @@ describe('HU-R1-011 · Ejecutar código (HTTP)', () => {
       compilacionExitosa: true,
       estado: 'Calificado',
       casos: [{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '3', exitoso: true }],
+      tiempoRestanteSegundos: 1200,
     });
     expect(registrados).toEqual([]);
     expect(ejecuciones).toHaveLength(1);
@@ -503,6 +504,13 @@ describe('HU-R1-015 · Resultados del assessment finalizado (HTTP)', () => {
       expect(respuesta.status).toBe(409);
       expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASSESSMENT_NO_FINALIZADO');
     }
+  });
+  it('Resultados de un assessment vencido sin procesar (HTTP): finaliza por tiempo y responde 200', async () => {
+    const { base, finalizaciones } = await levantar({ idEstado: 2, segundos: 1801 });
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(((await respuesta.json()) as { fechaFin: string }).fechaFin).toBe('2030-01-01T10:30:00.000Z');
+    expect(finalizaciones).toEqual([new Date('2030-01-01T10:30:00.000Z')]);
   });
   it('Asignación ajena (HTTP): responde 404', async () => {
     const { base } = await levantar({ idEstado: 3 });

@@ -97,6 +97,7 @@ describe('HU-R1-011 · Ejecución exitosa', () => {
       compilacionExitosa: true,
       estado: 'Calificado',
       casos: [{ entrada: '1 2', salidaEsperada: '3', salidaObtenida: '3', exitoso: true }],
+      tiempoRestanteSegundos: 1200,
     });
     expect(JSON.stringify(r)).not.toContain('SECRETO');
     expect(registrados).toEqual([]);
@@ -112,7 +113,7 @@ describe('HU-R1-011 · Error de compilación', () => {
   it('muestra Error de compilación con el mensaje', async () => {
     const { dependencias } = entorno({ resultado: { tipo: 'errorCompilacion', mensaje: 'línea 3: ; esperado' } });
     const r = await ejecutarCodigo(solicitud(), dependencias);
-    expect(r).toEqual({ compilacionExitosa: false, estado: 'Error de compilación', mensajeError: 'línea 3: ; esperado', casos: [] });
+    expect(r).toEqual({ compilacionExitosa: false, estado: 'Error de compilación', mensajeError: 'línea 3: ; esperado', casos: [], tiempoRestanteSegundos: 1200 });
   });
 });
 
@@ -345,5 +346,57 @@ describe('Pregunta sin casos de prueba', () => {
     const { dependencias, registrados } = entorno({ pregunta: soloOcultos });
     await enviarRespuesta(solicitud(), dependencias);
     expect(registrados).toHaveLength(1);
+  });
+});
+
+describe('HU-R1-010 · Tiempo restante en las respuestas de ejecutar y enviar', () => {
+  it('ejecutar informa el tiempo restante en segundos calculado con el reloj', async () => {
+    const { dependencias } = entorno({ segundos: 600 });
+    const r = await ejecutarCodigo(solicitud(), dependencias);
+    expect(r.tiempoRestanteSegundos).toBe(1200);
+  });
+
+  it('enviar informa el tiempo restante en segundos calculado con el reloj', async () => {
+    const { dependencias } = entorno({ segundos: 600 });
+    const r = await enviarRespuesta(solicitud(), dependencias);
+    expect(r.tiempoRestanteSegundos).toBe(1200);
+  });
+
+  it('a un segundo del final informa 1 y sigue aceptando la acción', async () => {
+    const { dependencias } = entorno({ segundos: 1799 });
+    expect((await ejecutarCodigo(solicitud(), dependencias)).tiempoRestanteSegundos).toBe(1);
+    expect((await enviarRespuesta(solicitud(), dependencias)).tiempoRestanteSegundos).toBe(1);
+  });
+
+  it('se calcula al terminar la ejecución: descuenta lo que tardó el sandbox y nunca es negativo', async () => {
+    const base = entorno({ segundos: 1790 });
+    let segundos = 1790;
+    const ejecutor: EjecutorCodigo = {
+      ejecutar: async (envio) => {
+        segundos = 1900;
+        return base.dependencias.ejecutor.ejecutar(envio);
+      },
+    };
+    const dependencias = { ...base.dependencias, ejecutor, reloj: () => en(segundos)() };
+    expect((await ejecutarCodigo(solicitud(), dependencias)).tiempoRestanteSegundos).toBe(0);
+    segundos = 1790;
+    expect((await enviarRespuesta(solicitud(), dependencias)).tiempoRestanteSegundos).toBe(0);
+  });
+
+  it('no agrega nada más: las demás propiedades de la respuesta siguen igual y no expone casos ocultos', async () => {
+    const { dependencias } = entorno();
+    const ejecutada = await ejecutarCodigo(solicitud(), dependencias);
+    const enviada = await enviarRespuesta(solicitud(), dependencias);
+    expect(Object.keys(ejecutada).sort()).toEqual(['casos', 'compilacionExitosa', 'estado', 'tiempoRestanteSegundos']);
+    expect(Object.keys(enviada).sort()).toEqual([
+      'casosEjecutados', 'casosExitosos', 'casosFallidos', 'casosOcultos', 'casosVisibles', 'estado', 'idEnvio',
+      'porcentajeCasosExitosos', 'preguntaCorrecta', 'puntaje', 'puntajeAcumulado', 'tiempoRestanteSegundos',
+    ]);
+    expect(JSON.stringify([ejecutada, enviada])).not.toContain('SECRETO');
+  });
+
+  it('con error de compilación también informa el tiempo restante', async () => {
+    const { dependencias } = entorno({ resultado: { tipo: 'errorCompilacion', mensaje: 'x' } as ResultadoEjecucion });
+    expect((await ejecutarCodigo(solicitud(), dependencias)).tiempoRestanteSegundos).toBe(1200);
   });
 });

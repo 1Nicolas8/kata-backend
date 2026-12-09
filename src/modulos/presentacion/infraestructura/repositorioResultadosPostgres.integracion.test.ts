@@ -124,7 +124,7 @@ describe('HU-R1-015 · Persistencia de los resultados en PostgreSQL', () => {
     await nuevoEnvio(e.idAsignacion, e.idsPreguntas[1]!, 2, 6.67, '2030-01-01T10:06:00Z', e.idsCasos[1]![0]!);
     const resultados = await obtenerResultados(
       { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato },
-      { repositorioPresentacion: new RepositorioPresentacionPostgres(pool), repositorioResultados: repositorio },
+      { repositorioPresentacion: new RepositorioPresentacionPostgres(pool), repositorioResultados: repositorio, reloj: () => new Date() },
     );
     expect(resultados).toMatchObject({
       puntajeObtenido: 16.67, puntajeMaximo: 30, preguntasCorrectas: 1, preguntasIncorrectas: 2, tiempoConsumidoSegundos: 1230,

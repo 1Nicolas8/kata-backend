@@ -28,7 +28,7 @@ function entorno(idEstado: number, propietario = idCandidato) {
 describe('HU-R1-010 · Acciones fuera de tiempo', () => {
   it('permite ejecutar o enviar mientras queda tiempo', async () => {
     const { repositorioPresentacion } = entorno(2);
-    await expect(validarAccionEnTiempo({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(1799) })).resolves.toBeUndefined();
+    await expect(validarAccionEnTiempo({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(1799) })).resolves.toEqual({ fechaInicio: inicio, tiempoLimiteMin: 30 });
   });
 
   it('rechaza con tiempo agotado y finaliza el assessment', async () => {

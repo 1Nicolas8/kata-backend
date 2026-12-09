@@ -18,6 +18,11 @@ import {
   TituloPreguntaInvalido,
 } from '../../../administracion/dominio/errores.js';
 import {
+  AsignacionNoEncontrada,
+  AssessmentFinalizado,
+  AssessmentNoFinalizado,
+  AssessmentNoIniciado,
+  TiempoAgotado,
   CodigoDemasiadoLargo,
   CodigoVacio,
   ConfirmacionRequerida,
@@ -49,11 +54,20 @@ describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
     [new CodigoDemasiadoLargo(100000), 413, 'CODIGO_DEMASIADO_LARGO'],
     [new PreguntaSinCasos(), 409, 'PREGUNTA_SIN_CASOS'],
     [new ConfirmacionRequerida(2), 409, 'CONFIRMACION_REQUERIDA'],
+    [new AsignacionNoEncontrada(), 404, 'ASIGNACION_NO_ENCONTRADA'],
+    [new AssessmentFinalizado(), 409, 'ASSESSMENT_FINALIZADO'],
+    [new AssessmentNoIniciado(), 409, 'ASSESSMENT_NO_INICIADO'],
+    [new AssessmentNoFinalizado(), 409, 'ASSESSMENT_NO_FINALIZADO'],
+    [new TiempoAgotado(), 409, 'TIEMPO_AGOTADO'],
   ])('%o se traduce a %i %s', (error, estado, codigo) => {
     const respuesta = traducirError(error);
     expect(respuesta.estado).toBe(estado);
     expect(respuesta.cuerpo.codigo).toBe(codigo);
     expect(respuesta.cuerpo.mensaje).toBe(error.message);
+  });
+
+  it('ConfirmacionRequerida incluye la cantidad de preguntas sin responder', () => {
+    expect(traducirError(new ConfirmacionRequerida(2)).cuerpo.preguntasSinResponder).toBe(2);
   });
 
   it('CamposObligatorios incluye los campos', () => {
