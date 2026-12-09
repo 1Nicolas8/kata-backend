@@ -6,7 +6,7 @@ import type { HasheadorClave, RepositorioUsuarios } from '../../../autenticacion
 import { Rol, type IdRol } from '../../../autenticacion/dominio/roles.js';
 import { EmisorJwt } from '../../../autenticacion/infraestructura/emisorJwt.js';
 import type { EjecutorCodigo, EnvioEjecutable, ResultadoEjecucion } from '../../../calificacion/aplicacion/ejecutorCodigo.js';
-import type { AsignacionCandidato, EnvioARegistrar, PreguntaEjecutable, RepositorioEnvios, RepositorioPresentacion } from '../../aplicacion/puertos.js';
+import type { AsignacionCandidato, EnvioARegistrar, PreguntaEjecutable, RepositorioEnvios, RepositorioPresentacion, RepositorioResultados } from '../../aplicacion/puertos.js';
 
 const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
 const emisor = new EmisorJwt({ llave, reloj: () => new Date('2030-01-01T10:00:00Z') });
@@ -99,15 +99,25 @@ async function levantar(
       return resultado ?? { tipo: 'ejecutado', casos: envio.casos.map((c) => ({ salidaObtenida: c.salidaEsperada, tiempoMs: 1, terminacion: 'normal' })) };
     },
   };
+  const consultasResultados: Array<[string, string]> = [];
+  const repositorioResultados: RepositorioResultados = {
+    listarResultadosPreguntas: async (id, idCandidato) => {
+      consultasResultados.push([id, idCandidato]);
+      return [
+        { id: 'p1', orden: 1, titulo: 'Suma', puntaje: 10, respondida: true, casosExitosos: 2, casosTotales: 2, puntajeObtenido: 10 },
+        { id: 'p2', orden: 2, titulo: 'Resta', puntaje: 10, respondida: false, casosExitosos: 0, casosTotales: 2, puntajeObtenido: 0 },
+      ];
+    },
+  };
   const app = crearApp({
-    repositorioUsuarios, hasheador, emisorToken: emisor, repositorioPresentacion, repositorioEnvios, ejecutor,
+    repositorioUsuarios, hasheador, emisorToken: emisor, repositorioPresentacion, repositorioEnvios, repositorioResultados, ejecutor,
     reloj: () => new Date(inicio.getTime() + segundos * 1000),
   });
   const servidor = await new Promise<Server>((resolver) => {
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
   servidores.push(servidor);
-  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasListado, registrados, ejecuciones, idPregunta, finalizaciones };
+  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasResultados, consultasListado, registrados, ejecuciones, idPregunta, finalizaciones };
 }
 
 const tokenDe = (rol: IdRol, sub = candidatoA) => emisor.emitir({ sub, rol });
@@ -446,5 +456,47 @@ describe('Pregunta sin casos de prueba (HTTP)', () => {
     expect([enviar.status, await codigoDe(enviar)]).toEqual([409, 'PREGUNTA_SIN_CASOS']);
     expect(ejecuciones).toEqual([]);
     expect(registrados).toEqual([]);
+  });
+});
+
+describe('HU-R1-015 · Resultados del assessment finalizado (HTTP)', () => {
+  it('Resumen de resultados (HTTP): responde 200 con el resumen y el detalle, sin datos de casos', async () => {
+    const { base, consultasResultados } = await levantar({ idEstado: 3 });
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    const texto = await respuesta.text();
+    expect(texto).not.toContain('SECRETO');
+    expect(JSON.parse(texto)).toMatchObject({
+      id: idAsignacion, estado: 'Finalizada', puntajeObtenido: 10, puntajeMaximo: 20, preguntasCorrectas: 1, preguntasIncorrectas: 1,
+      preguntas: [
+        { id: 'p1', correcta: true, casosExitosos: 2, casosTotales: 2 },
+        { id: 'p2', estado: 'Sin responder', correcta: false },
+      ],
+    });
+    expect(consultasResultados).toEqual([[idAsignacion, candidatoA]]);
+  });
+  it('Resultados antes de finalizar (HTTP): responde 409 ASSESSMENT_NO_FINALIZADO en curso y pendiente', async () => {
+    for (const idEstado of [1, 2]) {
+      const { base } = await levantar({ idEstado });
+      const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Candidato));
+      expect(respuesta.status).toBe(409);
+      expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASSESSMENT_NO_FINALIZADO');
+    }
+  });
+  it('Asignación ajena (HTTP): responde 404', async () => {
+    const { base } = await levantar({ idEstado: 3 });
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Candidato, candidatoB));
+    expect(respuesta.status).toBe(404);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASIGNACION_NO_ENCONTRADA');
+  });
+  it('Identificador inválido (HTTP): responde 400', async () => {
+    const { base } = await levantar({ idEstado: 3 });
+    const respuesta = await pedir(`${base}/asignaciones/no-es-uuid/resultados`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(400);
+  });
+  it('Acceso (HTTP): 401 sin token y 403 a un administrador', async () => {
+    const { base } = await levantar({ idEstado: 3 });
+    expect((await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET')).status).toBe(401);
+    expect((await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Administrador))).status).toBe(403);
   });
 });
