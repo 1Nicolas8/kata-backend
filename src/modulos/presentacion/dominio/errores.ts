@@ -67,3 +67,10 @@ export class ConfirmacionRequerida extends Error {
     this.name = 'ConfirmacionRequerida';
   }
 }
+
+export class AssessmentNoFinalizado extends Error {
+  constructor() {
+    super('Los resultados solo están disponibles cuando el assessment ha finalizado.');
+    this.name = 'AssessmentNoFinalizado';
+  }
+}

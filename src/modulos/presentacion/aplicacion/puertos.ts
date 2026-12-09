@@ -87,3 +87,23 @@ export interface RepositorioCierreAutomatico {
    */
   finalizarVencidos(ahora: Date): Promise<number>;
 }
+
+export interface ResultadoPregunta {
+  id: string;
+  orden: number;
+  titulo: string;
+  /** Puntaje máximo de la pregunta. */
+  puntaje: number;
+  /** Verdadero si la pregunta tiene al menos un envío. */
+  respondida: boolean;
+  /** Casos exitosos del último envío (0 si no hay envíos). */
+  casosExitosos: number;
+  /** Casos totales (visibles y ocultos) del último envío, o de la pregunta si no hay envíos. */
+  casosTotales: number;
+  puntajeObtenido: number;
+}
+
+export interface RepositorioResultados {
+  /** Una fila por pregunta del assessment de la asignación del candidato, con los datos de su último envío. */
+  listarResultadosPreguntas(idAsignacion: string, idCandidato: string): Promise<ResultadoPregunta[]>;
+}

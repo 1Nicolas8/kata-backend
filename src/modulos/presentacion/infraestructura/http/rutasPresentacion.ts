@@ -8,14 +8,16 @@ import { leerBooleano, leerNumero, leerTexto } from '../../../administracion/inf
 import { ejecutarCodigo, type DependenciasCodigo } from '../../aplicacion/ejecutarCodigo.js';
 import { finalizarAssessment } from '../../aplicacion/finalizarAssessment.js';
 import { enviarRespuesta } from '../../aplicacion/enviarRespuesta.js';
+import { obtenerResultados } from '../../aplicacion/obtenerResultados.js';
 import { listarAsignaciones } from '../../aplicacion/listarAsignaciones.js';
 import type { EjecutorCodigo } from '../../../calificacion/aplicacion/ejecutorCodigo.js';
-import type { Reloj, RepositorioEnvios, RepositorioPresentacion } from '../../aplicacion/puertos.js';
+import type { Reloj, RepositorioEnvios, RepositorioPresentacion, RepositorioResultados } from '../../aplicacion/puertos.js';
 
 export interface DependenciasRutasPresentacion {
   emisorToken: EmisorToken;
   repositorioPresentacion?: RepositorioPresentacion;
   repositorioEnvios?: RepositorioEnvios;
+  repositorioResultados?: RepositorioResultados;
   ejecutor?: EjecutorCodigo;
   reloj?: Reloj;
 }
@@ -72,6 +74,21 @@ export function crearRutasPresentacion(dependencias: DependenciasRutasPresentaci
       next(error);
     }
   });
+  const { repositorioResultados } = dependencias;
+  if (repositorioResultados !== undefined) {
+    router.get('/asignaciones/:idAsignacion/resultados', ...protecciones, async (req, res, next) => {
+      try {
+        res.json(
+          await obtenerResultados(
+            { idAsignacion: String(req.params['idAsignacion']), idCandidato: req.sesion!.sub },
+            { repositorioPresentacion, repositorioResultados },
+          ),
+        );
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   const { repositorioEnvios, ejecutor } = dependencias;
   if (repositorioEnvios !== undefined && ejecutor !== undefined) {
     const dependenciasCodigo: DependenciasCodigo = { repositorioPresentacion, repositorioEnvios, ejecutor, reloj };

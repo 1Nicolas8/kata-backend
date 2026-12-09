@@ -15,6 +15,7 @@ import {
 import {
   AsignacionNoEncontrada,
   AssessmentFinalizado,
+  AssessmentNoFinalizado,
   AssessmentNoIniciado,
   CodigoDemasiadoLargo,
   CodigoVacio,
@@ -79,6 +80,7 @@ export function traducirError(error: unknown): RespuestaError {
   if (error instanceof AsignacionNoEncontrada) return respuesta(404, 'ASIGNACION_NO_ENCONTRADA', error);
   if (error instanceof AssessmentFinalizado) return respuesta(409, 'ASSESSMENT_FINALIZADO', error);
   if (error instanceof AssessmentNoIniciado) return respuesta(409, 'ASSESSMENT_NO_INICIADO', error);
+  if (error instanceof AssessmentNoFinalizado) return respuesta(409, 'ASSESSMENT_NO_FINALIZADO', error);
   if (error instanceof TiempoAgotado) return respuesta(409, 'TIEMPO_AGOTADO', error);
   if (error instanceof ConfirmacionRequerida) {
     return {

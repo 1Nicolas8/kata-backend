@@ -13,6 +13,7 @@ import { EjecutorDocker, type OpcionesEjecutorDocker } from './modulos/calificac
 import { finalizarVencidos } from './modulos/presentacion/aplicacion/finalizarVencidos.js';
 import { RepositorioCierreAutomaticoPostgres } from './modulos/presentacion/infraestructura/repositorioCierreAutomaticoPostgres.js';
 import { RepositorioEnviosPostgres } from './modulos/presentacion/infraestructura/repositorioEnviosPostgres.js';
+import { RepositorioResultadosPostgres } from './modulos/presentacion/infraestructura/repositorioResultadosPostgres.js';
 import { RepositorioPresentacionPostgres } from './modulos/presentacion/infraestructura/repositorioPresentacionPostgres.js';
 import { EmisorJwt } from './modulos/autenticacion/infraestructura/emisorJwt.js';
 import { HasheadorBcrypt } from './modulos/autenticacion/infraestructura/hasheadorBcrypt.js';
@@ -39,6 +40,7 @@ function arrancar(): void {
     repositorioAsignaciones: new RepositorioAsignacionesPostgres(pool),
     repositorioPresentacion: new RepositorioPresentacionPostgres(pool),
     repositorioEnvios: new RepositorioEnviosPostgres(pool),
+    repositorioResultados: new RepositorioResultadosPostgres(pool),
     ejecutor: new EjecutorLimitado(new EjecutorDocker(opcionesSandbox)),
     hasheador: new HasheadorBcrypt(),
     emisorToken: new EmisorJwt({ llave: configuracion.llaveJwt, reloj: () => new Date() }),

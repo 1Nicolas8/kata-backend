@@ -9,7 +9,7 @@ import type {
   RepositorioPreguntas,
 } from './modulos/administracion/aplicacion/puertos.js';
 import type { EjecutorCodigo } from './modulos/calificacion/aplicacion/ejecutorCodigo.js';
-import type { Reloj, RepositorioEnvios, RepositorioPresentacion } from './modulos/presentacion/aplicacion/puertos.js';
+import type { Reloj, RepositorioEnvios, RepositorioPresentacion, RepositorioResultados } from './modulos/presentacion/aplicacion/puertos.js';
 import { crearRutasPresentacion } from './modulos/presentacion/infraestructura/http/rutasPresentacion.js';
 import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
 
@@ -20,6 +20,7 @@ export type DependenciasApp = DependenciasInicioSesion & {
   repositorioAsignaciones?: RepositorioAsignaciones;
   repositorioPresentacion?: RepositorioPresentacion;
   repositorioEnvios?: RepositorioEnvios;
+  repositorioResultados?: RepositorioResultados;
   ejecutor?: EjecutorCodigo;
   reloj?: Reloj;
 };
