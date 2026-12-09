@@ -10,7 +10,7 @@ const inicio = new Date('2030-01-01T10:00:00.000Z');
 const en = (segundos: number) => () => new Date(inicio.getTime() + segundos * 1000);
 
 const pregunta = (id: string, respondida: boolean, puntajeObtenido: number): PreguntaAsignada => ({
-  id, orden: 1, titulo: 't', descripcion: 'd', puntaje: 10, respondida, puntajeObtenido, casos: [],
+  id, orden: 1, titulo: 't', descripcion: 'd', puntaje: 10, respondida, puntajeObtenido, lenguajes: [1], casos: [],
 });
 
 function entorno(opciones: { idEstado?: number; segundos?: number; propietario?: string; preguntas?: PreguntaAsignada[]; fechaFinPrevia?: Date } = {}) {

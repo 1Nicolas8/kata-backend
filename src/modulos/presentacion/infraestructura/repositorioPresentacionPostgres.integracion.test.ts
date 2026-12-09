@@ -158,6 +158,23 @@ describe('HU-R1-009 · Persistencia del detalle en PostgreSQL', () => {
   });
 });
 
+describe('HU-R1-009 · Lenguajes permitidos del detalle en PostgreSQL', () => {
+  it('cada pregunta trae sus lenguajes ordenados por id y el detalle no contiene casos ocultos', async () => {
+    const e = await escenario(2);
+    await pool.query('INSERT INTO pregunta_lenguajes (id_pregunta, id_lenguaje) VALUES ($1, 1)', [e.idsPreguntas[0]]);
+    await pool.query('DELETE FROM pregunta_lenguajes WHERE id_pregunta = $1 AND id_lenguaje = 3', [e.idsPreguntas[1]]);
+    const detalle = await obtenerDetalleAssessment(
+      { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato },
+      { repositorioPresentacion: repositorio, reloj: () => new Date('2030-01-01T10:10:00Z') },
+    );
+    expect(detalle.preguntas.map((p) => p.lenguajes)).toEqual([
+      [{ id: 1, nombre: 'Java' }, { id: 2, nombre: 'JavaScript' }, { id: 3, nombre: 'Python' }],
+      [{ id: 2, nombre: 'JavaScript' }],
+    ]);
+    expect(JSON.stringify(detalle)).not.toContain('SECRETO');
+  });
+});
+
 describe('HU-R1-009 · Inicio atómico del assessment en PostgreSQL', () => {
   it('registra la hora de inicio y pasa a En curso', async () => {
     const e = await escenario();

@@ -48,8 +48,8 @@ function entorno(
   const registrados: EnvioARegistrar[] = [];
   const finalizadas: string[] = [];
   const preguntasListadas: PreguntaAsignada[] = [
-    { id: idPregunta, orden: 1, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 6.5, casos: [] },
-    { id: 'otra', orden: 2, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 2, casos: [] },
+    { id: idPregunta, orden: 1, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 6.5, lenguajes: [1], casos: [] },
+    { id: 'otra', orden: 2, titulo: 't', descripcion: 'd', puntaje: 10, respondida: true, puntajeObtenido: 2, lenguajes: [1], casos: [] },
   ];
   const repositorioPresentacion: RepositorioPresentacion = {
     listarAsignaciones: async () => [],

@@ -34,7 +34,7 @@ function repositorioCon(detalle: AssessmentDetalleBase | null): RepositorioConsu
       { id: 'u-1', nombre: 'Ana', correo: 'ana@ejemplo.com', activo: true, fechaCreacion: '2030-01-01T00:00:00.000Z', hash: 'secreto' } as never,
     ],
     listarAssessments: async () => [
-      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, activo: true },
+      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
     ],
     obtenerAssessment: async () => detalle,
   };
@@ -44,7 +44,7 @@ describe('HU-R1-004 · Listado de assessments', () => {
   it('devuelve cada assessment con su conteo de preguntas registradas', async () => {
     const lista = await listarAssessments({ repositorioConsultas: repositorioCon(null) });
     expect(lista).toEqual([
-      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, activo: true },
+      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
     ]);
   });
 });

@@ -52,7 +52,7 @@ async function levantar(falla?: Error) {
       ];
     },
     listarAssessments: async () => [
-      { id: idAssessment, nombre: 'Backend', descripcion: 'x', tiempoLimiteMin: 60, cantidadPreguntas: 2, preguntasRegistradas: 1, activo: true },
+      { id: idAssessment, nombre: 'Backend', descripcion: 'x', tiempoLimiteMin: 60, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
     ],
     obtenerAssessment: async (id) => (id === idAssessment ? detalle : null),
   };
@@ -84,7 +84,7 @@ describe('HU-R1-004 · Listado de assessments (HTTP)', () => {
     expect(respuesta.status).toBe(200);
     expect(await respuesta.json()).toEqual({
       assessments: [
-        { id: idAssessment, nombre: 'Backend', descripcion: 'x', tiempoLimiteMin: 60, cantidadPreguntas: 2, preguntasRegistradas: 1, activo: true },
+        { id: idAssessment, nombre: 'Backend', descripcion: 'x', tiempoLimiteMin: 60, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
       ],
     });
   });

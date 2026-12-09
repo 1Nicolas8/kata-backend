@@ -11,7 +11,7 @@ const inicio = new Date('2030-01-01T10:00:00.000Z');
 
 const preguntas: PreguntaAsignada[] = [
   {
-    id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'Suma dos números', puntaje: 10, respondida: true, puntajeObtenido: 5,
+    id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'Suma dos números', puntaje: 10, respondida: true, puntajeObtenido: 5, lenguajes: [1, 2, 3],
     casos: [
       { entrada: '1 2', salidaEsperada: '3', esOculto: false },
       { entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
@@ -19,7 +19,7 @@ const preguntas: PreguntaAsignada[] = [
     ],
   },
   {
-    id: 'p2', orden: 2, titulo: 'Resta', descripcion: 'Resta dos números', puntaje: 20, respondida: false, puntajeObtenido: 0,
+    id: 'p2', orden: 2, titulo: 'Resta', descripcion: 'Resta dos números', puntaje: 20, respondida: false, puntajeObtenido: 0, lenguajes: [2, 3],
     casos: [{ entrada: '5 2', salidaEsperada: '3', esOculto: false }],
   },
 ];
@@ -125,6 +125,32 @@ describe('HU-R1-006 · Caso de prueba oculto (vista del candidato)', () => {
     expect(detalle.preguntas[0]!.casosVisibles).toEqual([{ entrada: '1 2', salidaEsperada: '3' }]);
     expect(JSON.stringify(detalle)).not.toContain('SECRETO');
     expect(JSON.stringify(detalle)).not.toMatch(/oculto/i);
+  });
+});
+
+describe('HU-R1-009 · Lenguajes permitidos de cada pregunta', () => {
+  it('cada pregunta incluye sus lenguajes permitidos con id y nombre del catálogo', async () => {
+    const { repositorioPresentacion } = entorno({ idEstado: 2, fechaInicio: inicio });
+    const detalle = await obtenerDetalleAssessment({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(10) });
+    expect(detalle.preguntas[0]!.lenguajes).toEqual([
+      { id: 1, nombre: 'Java' },
+      { id: 2, nombre: 'JavaScript' },
+      { id: 3, nombre: 'Python' },
+    ]);
+    expect(detalle.preguntas[1]!.lenguajes).toEqual([
+      { id: 2, nombre: 'JavaScript' },
+      { id: 3, nombre: 'Python' },
+    ]);
+  });
+
+  it('iniciar devuelve el mismo detalle con los lenguajes y sigue sin exponer casos ocultos', async () => {
+    const { repositorioPresentacion } = entorno({ idEstado: 1, fechaInicio: null });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(0) });
+    expect(detalle.preguntas[1]!.lenguajes).toEqual([
+      { id: 2, nombre: 'JavaScript' },
+      { id: 3, nombre: 'Python' },
+    ]);
+    expect(JSON.stringify(detalle)).not.toContain('SECRETO');
   });
 });
 

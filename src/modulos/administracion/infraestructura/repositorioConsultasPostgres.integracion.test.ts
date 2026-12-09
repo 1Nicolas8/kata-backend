@@ -92,6 +92,31 @@ describe('HU-R1-004 · Listado de assessments en PostgreSQL', () => {
   });
 });
 
+describe('HU-R1-004 · Listado de assessments · completitud', () => {
+  it('completo solo cuando hay tantas preguntas como las definidas y cada una con un caso visible y uno oculto', async () => {
+    const vacio = await nuevoAssessment(1);
+    const sinOculto = await nuevoAssessment(1);
+    const faltaPregunta = await nuevoAssessment(2);
+    const completo = await nuevoAssessment(2);
+    const registrar = async (idAssessment: string, visibles: number, ocultos: number) => {
+      const p = await preguntas.crear({ idAssessment, titulo: 'P', descripcion: 'x', puntaje: 5, lenguajes: [1] });
+      for (let i = 0; i < visibles; i += 1) await casos.crear({ idPregunta: p.id, entrada: 'a', salidaEsperada: 'b', esOculto: false });
+      for (let i = 0; i < ocultos; i += 1) await casos.crear({ idPregunta: p.id, entrada: 'c', salidaEsperada: 'd', esOculto: true });
+    };
+    await registrar(sinOculto, 2, 0);
+    await registrar(faltaPregunta, 1, 1);
+    await registrar(completo, 1, 1);
+    await registrar(completo, 3, 2);
+    const lista = await consultas.listarAssessments();
+    const completoDe = (id: string) => lista.find((a) => a.id === id)!.completo;
+    expect(completoDe(vacio)).toBe(false);
+    expect(completoDe(sinOculto)).toBe(false);
+    expect(completoDe(faltaPregunta)).toBe(false);
+    expect(completoDe(completo)).toBe(true);
+    expect(lista.find((a) => a.id === completo)!.preguntasRegistradas).toBe(2);
+  });
+});
+
 describe('HU-R1-006 · Casos mínimos por pregunta: detalle en PostgreSQL', () => {
   it('devuelve preguntas ordenadas con lenguajes, casos completos (incluidos ocultos) y asignados', async () => {
     const id = await nuevoAssessment(2);

@@ -51,7 +51,7 @@ async function levantar(
     },
     listarPreguntas: async () => [
       {
-        id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'x', puntaje: 10, respondida, puntajeObtenido: respondida ? 7 : 0,
+        id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'x', puntaje: 10, respondida, puntajeObtenido: respondida ? 7 : 0, lenguajes: [2, 3],
         casos: [
           { entrada: '1 2', salidaEsperada: '3', esOculto: false },
           { entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
@@ -175,6 +175,27 @@ describe('HU-R1-009 · Inicio del assessment (HTTP)', () => {
       id: idAsignacion, estado: 'En curso', tiempoRestanteSegundos: 1800, puntajeAcumulado: 0,
       preguntas: [{ id: 'p1', estado: 'Sin responder', casosVisibles: [{ entrada: '1 2', salidaEsperada: '3' }] }],
     });
+  });
+  it('HU-R1-009 · cada pregunta incluye los lenguajes permitidos y sigue sin exponer casos ocultos', async () => {
+    const { base } = await levantar({ idEstado: 1, segundos: 0 });
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato));
+    const texto = await respuesta.text();
+    expect(texto).not.toContain('SECRETO');
+    expect((JSON.parse(texto) as { preguntas: Array<{ lenguajes: unknown }> }).preguntas[0]!.lenguajes).toEqual([
+      { id: 2, nombre: 'JavaScript' },
+      { id: 3, nombre: 'Python' },
+    ]);
+  });
+  it('HU-R1-009 · el detalle por GET incluye los lenguajes permitidos y no expone casos ocultos', async () => {
+    const { base } = await levantar();
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    const texto = await respuesta.text();
+    expect(texto).not.toContain('SECRETO');
+    expect((JSON.parse(texto) as { preguntas: Array<{ lenguajes: unknown }> }).preguntas[0]!.lenguajes).toEqual([
+      { id: 2, nombre: 'JavaScript' },
+      { id: 3, nombre: 'Python' },
+    ]);
   });
   it('responde 400 con un identificador que no es UUID', async () => {
     const { base } = await levantar();
