@@ -539,11 +539,12 @@ paths:
           $ref: "#/components/responses/ErrorInterno"
     put:
       operationId: editarAssessment
+      deprecated: true
       tags:
         - Administración
       x-rol: Administrador
       summary: Editar un assessment
-      description: "Reemplaza nombre, descripción, tiempo límite y cantidad de preguntas con las mismas validaciones de la creación. La cantidad de preguntas no puede ser menor que las preguntas ya registradas (400 CANTIDAD_PREGUNTAS_INFERIOR_A_REGISTRADAS). Si el assessment ya tiene envíos de cualquiera de sus asignaciones, solo se pueden cambiar el nombre y la descripción: cambiar el tiempo límite o la cantidad de preguntas responde 409 ASSESSMENT_CON_ENVIOS."
+      description: "Obsoleta: la edición completa se hace con editarAssessmentCompleto, que actualiza datos, preguntas y casos en una sola transacción. Reemplaza nombre, descripción, tiempo límite y cantidad de preguntas con las mismas validaciones de la creación. La cantidad de preguntas no puede ser menor que las preguntas ya registradas (400 CANTIDAD_PREGUNTAS_INFERIOR_A_REGISTRADAS). Si el assessment ya tiene envíos de cualquiera de sus asignaciones, solo se pueden cambiar el nombre y la descripción: cambiar el tiempo límite o la cantidad de preguntas responde 409 ASSESSMENT_CON_ENVIOS."
       security:
         - bearerAuth: []
       parameters:
@@ -922,11 +923,12 @@ paths:
   /api/administracion/preguntas/{idPregunta}:
     put:
       operationId: editarPregunta
+      deprecated: true
       tags:
         - Administración
       x-rol: Administrador
       summary: Editar una pregunta
-      description: "Reemplaza título, descripción, puntaje y lenguajes (con su plantilla de código) con las mismas validaciones de la creación; el orden no cambia. Los casos de prueba se editan por separado. Si el assessment tiene envíos registrados, responde 409 ASSESSMENT_CON_ENVIOS sin alterar nada."
+      description: "Obsoleta: la edición completa se hace con editarAssessmentCompleto. Reemplaza título, descripción, puntaje y lenguajes (con su plantilla de código) con las mismas validaciones de la creación; el orden no cambia. Los casos de prueba se editan por separado. Si el assessment tiene envíos registrados, responde 409 ASSESSMENT_CON_ENVIOS sin alterar nada."
       security:
         - bearerAuth: []
       parameters:
@@ -1080,11 +1082,12 @@ paths:
   /api/administracion/casos-prueba/{idCaso}:
     put:
       operationId: editarCasoPrueba
+      deprecated: true
       tags:
         - Administración
       x-rol: Administrador
       summary: Editar un caso de prueba
-      description: "Reemplaza entrada (opcional, por defecto texto vacío), salida esperada (obligatoria, no vacía) y marca de oculto (obligatoria). Si el assessment tiene envíos registrados, responde 409 ASSESSMENT_CON_ENVIOS sin alterar nada."
+      description: "Obsoleta: la edición completa se hace con editarAssessmentCompleto. Reemplaza entrada (opcional, por defecto texto vacío), salida esperada (obligatoria, no vacía) y marca de oculto (obligatoria). Si el assessment tiene envíos registrados, responde 409 ASSESSMENT_CON_ENVIOS sin alterar nada."
       security:
         - bearerAuth: []
       parameters:
