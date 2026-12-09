@@ -88,7 +88,7 @@ export async function crearAssessment(
 }
 
 /** Valida todas las preguntas con las reglas existentes y exige RN-002 y al menos un lenguaje, antes de escribir nada. */
-function validarPreguntas(preguntas: readonly SolicitudPreguntaCompleta[]): NuevaPreguntaCompleta[] {
+export function validarPreguntas(preguntas: readonly SolicitudPreguntaCompleta[]): NuevaPreguntaCompleta[] {
   const incompletas: string[] = [];
   const validadas = preguntas.map((pregunta, i) => {
     const datos = validarDatosPregunta(pregunta, { prefijo: `preguntas[${i}].`, lenguajesObligatorios: false });

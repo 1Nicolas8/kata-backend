@@ -49,8 +49,38 @@ export interface DatosAssessmentEditable {
   cantidadPreguntas: number;
 }
 
+export interface CasoEditable extends NuevoCasoDePregunta {
+  /** Ausente: caso nuevo. Presente: debe pertenecer a la pregunta. */
+  id?: string;
+}
+
+export interface PreguntaEditable {
+  /** Ausente: pregunta nueva. Presente: debe pertenecer al assessment. */
+  id?: string;
+  titulo: string;
+  descripcion: string;
+  puntaje: number;
+  lenguajes: readonly LenguajePregunta[];
+  casos: readonly CasoEditable[];
+}
+
+export interface ActualizacionAssessmentCompleto {
+  nombre: string;
+  descripcion: string;
+  tiempoLimiteMin: number;
+  /** Estado final de las preguntas; si se omite, no se tocan las preguntas ni su cantidad. */
+  preguntas?: readonly PreguntaEditable[];
+}
+
 export interface AssessmentRepository {
   crear(assessment: NuevoAssessment): Promise<AssessmentCreado>;
+  /**
+   * Actualiza el assessment y, si vienen `preguntas`, las deja exactamente como se envían (crea, actualiza y elimina
+   * preguntas y casos; `orden` 1..n; lenguajes reemplazados; `cantidadPreguntas` = número de preguntas), todo en una
+   * transacción con el assessment bloqueado. Lanza `AssessmentNoEncontrado`, `PreguntaNoEncontrada`, `CasoPruebaNoEncontrado`
+   * o, si tiene envíos y se envían `preguntas` o cambia el tiempo límite, `AssessmentConEnvios`.
+   */
+  actualizarCompleto(idAssessment: string, datos: ActualizacionAssessmentCompleto): Promise<void>;
   /**
    * Actualiza el assessment en una transacción. Lanza `AssessmentNoEncontrado`, `CantidadPreguntasInferiorARegistradas`
    * o, si tiene envíos y cambia el tiempo límite o la cantidad de preguntas, `AssessmentConEnvios`.
@@ -152,13 +182,17 @@ export interface CasoPruebaDetalle {
   esOculto: boolean;
 }
 
+export interface LenguajeDetalle extends LenguajePregunta {
+  nombre: string;
+}
+
 export interface PreguntaDetalle {
   id: string;
   orden: number;
   titulo: string;
   descripcion: string;
   puntaje: number;
-  lenguajes: LenguajePregunta[];
+  lenguajes: LenguajeDetalle[];
   casos: CasoPruebaDetalle[];
 }
 

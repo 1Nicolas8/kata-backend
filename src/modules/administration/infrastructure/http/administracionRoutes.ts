@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { cambiarEstadoAssessment } from '../../application/cambiarEstadoAssessment.js';
 import { crearAssessment, type SolicitudPreguntaCompleta } from '../../application/crearAssessment.js';
 import { editarAssessment } from '../../application/editarAssessment.js';
+import { editarAssessmentCompleto, type SolicitudPreguntaEditable } from '../../application/editarAssessmentCompleto.js';
 import { eliminarAssessment } from '../../application/eliminarAssessment.js';
 import type {
   AsignacionRepository,
@@ -113,6 +114,26 @@ export function createAdministracionRoutes(dependencies: AdministracionDependenc
         next(error);
       }
     });
+    const { consultasRepository } = dependencies;
+    if (consultasRepository !== undefined) {
+      router.put('/assessments/:idAssessment/completo', ...protecciones, async (req, res, next) => {
+        try {
+          const actualizado = await editarAssessmentCompleto(
+            {
+              idAssessment: String(req.params['idAssessment']),
+              nombre: leerTexto(req.body, 'nombre'),
+              descripcion: leerTexto(req.body, 'descripcion'),
+              tiempoLimiteMin: leerNumero(req.body, 'tiempoLimiteMin'),
+              preguntas: leerPreguntas(req.body, true),
+            },
+            { assessmentRepository, consultasRepository },
+          );
+          res.json(actualizado);
+        } catch (error) {
+          next(error);
+        }
+      });
+    }
     router.delete('/assessments/:idAssessment', ...protecciones, async (req, res, next) => {
       try {
         await eliminarAssessment({ idAssessment: String(req.params['idAssessment']) }, { assessmentRepository });
@@ -153,20 +174,30 @@ export function createAdministracionRoutes(dependencies: AdministracionDependenc
 }
 
 /** Lee `preguntas` del cuerpo: ausente o null es la forma anterior; cualquier otro valor que no sea lista no es válido. */
-function leerPreguntas(cuerpo: unknown): readonly SolicitudPreguntaCompleta[] | undefined {
+function leerPreguntas(cuerpo: unknown, conIdentificadores: true): readonly SolicitudPreguntaEditable[] | undefined;
+function leerPreguntas(cuerpo: unknown): readonly SolicitudPreguntaCompleta[] | undefined;
+function leerPreguntas(cuerpo: unknown, conIdentificadores = false): readonly SolicitudPreguntaEditable[] | undefined {
   const crudo = leerValor(cuerpo, 'preguntas');
   if (crudo === undefined || crudo === null) return undefined;
   const lista = leerLista(cuerpo, 'preguntas');
   if (lista === undefined) throw new CamposObligatorios(['preguntas']);
   return lista.map((pregunta) => ({
+    ...(conIdentificadores ? leerIdentificador(pregunta) : {}),
     titulo: leerTexto(pregunta, 'titulo'),
     descripcion: leerTexto(pregunta, 'descripcion'),
     puntaje: leerNumero(pregunta, 'puntaje'),
     lenguajes: leerLista(pregunta, 'lenguajes'),
     casos: leerLista(pregunta, 'casos')?.map((caso) => ({
+      ...(conIdentificadores ? leerIdentificador(caso) : {}),
       entrada: leerValor(caso, 'entrada'),
       salidaEsperada: leerTexto(caso, 'salidaEsperada'),
       esOculto: leerBooleano(caso, 'esOculto'),
     })),
   }));
+}
+
+/** El `id` opcional de una pregunta o un caso; si no es texto se conserva tal cual para rechazarlo como identificador inválido. */
+function leerIdentificador(elemento: unknown): { id?: string } {
+  const id = leerValor(elemento, 'id');
+  return id === undefined || id === null ? {} : { id: id as string };
 }

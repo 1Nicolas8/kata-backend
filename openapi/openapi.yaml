@@ -490,10 +490,13 @@ paths:
                         puntaje: 10
                         lenguajes:
                           - id: 1
+                            nombre: Java
                             plantillaCodigo: "public class Main {\n}\n"
                           - id: 2
+                            nombre: "JavaScript (Node.js)"
                             plantillaCodigo: null
                           - id: 3
+                            nombre: Python
                             plantillaCodigo: null
                         casos:
                           - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
@@ -677,6 +680,168 @@ paths:
               examples:
                 ASSESSMENT_CON_ENVIOS:
                   $ref: "#/components/examples/ErrorAssessmentConEnvios"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/assessments/{idAssessment}/completo:
+    put:
+      operationId: editarAssessmentCompleto
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Editar un assessment completo de forma atómica
+      description: "Actualiza nombre, descripción, tiempo límite y, si se envía `preguntas`, deja las preguntas y sus casos exactamente como se envían, todo en una sola transacción con el assessment bloqueado: si algo falla no se modifica nada. Una pregunta con `id` (debe pertenecer a este assessment: 404 PREGUNTA_NO_ENCONTRADA) se actualiza; sin `id` se crea; las que existían y no se envían se eliminan con sus casos. Lo mismo para los casos de cada pregunta (404 CASO_PRUEBA_NO_ENCONTRADO si el `id` no es de esa pregunta). El `orden` de preguntas y casos es el del arreglo (1..n) y los lenguajes con su plantilla se reemplazan por los enviados. La cantidad de preguntas del assessment pasa a ser el número de preguntas enviadas. Si `preguntas` se omite, solo se actualizan nombre, descripción y tiempo, sin tocar las preguntas. Mismas validaciones que la creación completa. Si el assessment tiene envíos, solo se pueden cambiar el nombre y la descripción: enviar `preguntas` (aunque sean iguales) o cambiar el tiempo límite responde 409 ASSESSMENT_CON_ENVIOS sin modificar nada. La respuesta es el detalle completo, con la misma forma que `GET /assessments/{idAssessment}`."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAssessment
+          in: path
+          required: true
+          description: Identificador del assessment.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Estado final del assessment.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudEdicionAssessmentCompleto"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios (una pregunta existente y una nueva)
+                value:
+                  nombre: Algoritmos básicos
+                  descripcion: Evaluación de lógica y estructuras de datos.
+                  tiempoLimiteMin: 60
+                  preguntas:
+                    - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                      titulo: Suma de dos números
+                      descripcion: Lee dos enteros y escribe su suma.
+                      puntaje: 10
+                      lenguajes:
+                        - id: 3
+                          plantillaCodigo: "a, b = map(int, input().split())\n"
+                      casos:
+                        - id: 5e0c7d21-9b3a-4c68-a1f4-2d6e8b0a3c97
+                          entrada: 1 2
+                          salidaEsperada: "3"
+                          esOculto: false
+                        - entrada: 5 5
+                          salidaEsperada: "10"
+                          esOculto: true
+                    - titulo: Resta de dos números
+                      descripcion: Lee dos enteros y escribe su diferencia.
+                      puntaje: 5
+                      lenguajes:
+                        - id: 1
+                      casos:
+                        - entrada: 9 4
+                          salidaEsperada: "5"
+                          esOculto: false
+                        - entrada: 0 7
+                          salidaEsperada: "-7"
+                          esOculto: true
+              soloDatosGenerales:
+                summary: "Sin `preguntas`: no se tocan las preguntas"
+                value:
+                  nombre: Algoritmos básicos
+                  descripcion: Evaluación de lógica y estructuras de datos.
+                  tiempoLimiteMin: 60
+      responses:
+        "200":
+          description: Assessment actualizado, con el detalle completo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentDetalle"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    cantidadPreguntas: 1
+                    activo: true
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
+                        titulo: Suma de dos números
+                        descripcion: Lee dos enteros y escribe su suma.
+                        puntaje: 10
+                        lenguajes:
+                          - id: 3
+                            nombre: Python
+                            plantillaCodigo: "a, b = map(int, input().split())\n"
+                        casos:
+                          - id: 5e0c7d21-9b3a-4c68-a1f4-2d6e8b0a3c97
+                            orden: 1
+                            entrada: 1 2
+                            salidaEsperada: "3"
+                            esOculto: false
+                          - id: 8b2f4a60-1c7d-4e95-b3a8-0f6d2c9e1a74
+                            orden: 2
+                            entrada: 5 5
+                            salidaEsperada: "10"
+                            esOculto: true
+                    asignados: []
+                    tieneEnvios: false
+                    faltantes: []
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO (assessment, pregunta o caso mal formado o repetido), CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, NOMBRE_INVALIDO, PREGUNTA_INCOMPLETA, TITULO_INVALIDO, LENGUAJE_NO_PERMITIDO, PLANTILLA_DEMASIADO_LARGA, PLANTILLA_INVALIDA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                VALORES_NUMERICOS_INVALIDOS:
+                  $ref: "#/components/examples/ErrorValoresNumericosInvalidos"
+                NOMBRE_INVALIDO:
+                  $ref: "#/components/examples/ErrorNombreInvalido"
+                PREGUNTA_INCOMPLETA:
+                  $ref: "#/components/examples/ErrorPreguntaIncompleta"
+                TITULO_INVALIDO:
+                  $ref: "#/components/examples/ErrorTituloInvalido"
+                LENGUAJE_NO_PERMITIDO:
+                  $ref: "#/components/examples/ErrorLenguajeNoPermitido"
+                PLANTILLA_DEMASIADO_LARGA:
+                  $ref: "#/components/examples/ErrorPlantillaDemasiadoLarga"
+                PLANTILLA_INVALIDA:
+                  $ref: "#/components/examples/ErrorPlantillaInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASSESSMENT_NO_ENCONTRADO, PREGUNTA_NO_ENCONTRADA, CASO_PRUEBA_NO_ENCONTRADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoEncontrado"
+                PREGUNTA_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorPreguntaNoEncontrada"
+                CASO_PRUEBA_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorCasoPruebaNoEncontrado"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_CON_ENVIOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_CON_ENVIOS:
+                  $ref: "#/components/examples/ErrorAssessmentConEnvios"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
         "500":
           $ref: "#/components/responses/ErrorInterno"
   /api/administracion/assessments/{idAssessment}/estado:
@@ -2765,7 +2930,7 @@ components:
         lenguajes:
           type: array
           items:
-            $ref: "#/components/schemas/LenguajeConPlantilla"
+            $ref: "#/components/schemas/LenguajeDetalle"
           description: Lenguajes permitidos con su plantilla de código, ordenados por id.
         casos:
           type: array
@@ -2817,6 +2982,110 @@ components:
           items:
             type: string
           description: Motivos por los que aún no puede asignarse; vacía si está completo.
+    SolicitudEdicionAssessmentCompleto:
+      type: object
+      additionalProperties: false
+      required:
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+      properties:
+        nombre:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+          description: Minutos, entre 1 y 600. Con envíos debe ser el mismo valor actual.
+          minimum: 1
+          maximum: 600
+        preguntas:
+          type: array
+          description: Estado final de las preguntas (entre 1 y 50); su orden es el del arreglo. Si se omite no se tocan las preguntas. Con envíos no se puede enviar.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/SolicitudPreguntaEditable"
+    SolicitudPreguntaEditable:
+      type: object
+      additionalProperties: false
+      required:
+        - titulo
+        - descripcion
+        - puntaje
+        - lenguajes
+        - casos
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Si se envía, debe ser una pregunta de este assessment (se actualiza); si se omite, se crea.
+        titulo:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+          description: Entre 1 y 32767.
+          minimum: 1
+          maximum: 32767
+        lenguajes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/LenguajeSolicitado"
+        casos:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/SolicitudCasoEditable"
+    SolicitudCasoEditable:
+      type: object
+      additionalProperties: false
+      required:
+        - salidaEsperada
+        - esOculto
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Si se envía, debe ser un caso de esa pregunta (se actualiza); si se omite, se crea.
+        entrada:
+          type: string
+          description: Opcional; si se omite es texto vacío.
+        salidaEsperada:
+          type: string
+          description: Obligatoria, no vacía.
+        esOculto:
+          type: boolean
+          description: Obligatorio.
+    LenguajeDetalle:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - plantillaCodigo
+      properties:
+        id:
+          type: integer
+          enum:
+            - 1
+            - 2
+            - 3
+          description: "Lenguaje del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python."
+        nombre:
+          type: string
+          description: Nombre del lenguaje en el catálogo.
+        plantillaCodigo:
+          type:
+            - string
+            - "null"
+          description: Plantilla de código del lenguaje para la pregunta; null si no tiene.
     SolicitudEdicionAssessment:
       type: object
       additionalProperties: false

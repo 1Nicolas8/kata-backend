@@ -113,9 +113,9 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
         casos: PreguntaDetalle['casos'];
       }>(
         `SELECT p.id_pregunta, p.orden, p.titulo, p.descripcion, p.puntaje,
-                COALESCE((SELECT json_agg(json_build_object('id', l.id_lenguaje, 'plantillaCodigo', l.plantilla_codigo)
+                COALESCE((SELECT json_agg(json_build_object('id', l.id_lenguaje, 'nombre', g.nombre, 'plantillaCodigo', l.plantilla_codigo)
                                           ORDER BY l.id_lenguaje)
-                            FROM pregunta_lenguajes l WHERE l.id_pregunta = p.id_pregunta), '[]'::json) AS lenguajes,
+                            FROM pregunta_lenguajes l JOIN lenguajes g ON g.id_lenguaje = l.id_lenguaje WHERE l.id_pregunta = p.id_pregunta), '[]'::json) AS lenguajes,
                 COALESCE((SELECT json_agg(json_build_object('id', c.id_caso, 'orden', c.orden, 'entrada', c.entrada,
                                                             'salidaEsperada', c.salida_esperada, 'esOculto', c.es_oculto)
                                           ORDER BY c.orden)
