@@ -6,6 +6,7 @@ import { leerConfiguracionServidor } from './configuracionServidor.js';
 import { RepositorioAsignacionesPostgres } from './modulos/administracion/infraestructura/repositorioAsignacionesPostgres.js';
 import { RepositorioAssessmentsPostgres } from './modulos/administracion/infraestructura/repositorioAssessmentsPostgres.js';
 import { RepositorioCasosPruebaPostgres } from './modulos/administracion/infraestructura/repositorioCasosPruebaPostgres.js';
+import { RepositorioConsultasPostgres } from './modulos/administracion/infraestructura/repositorioConsultasPostgres.js';
 import { RepositorioPreguntasPostgres } from './modulos/administracion/infraestructura/repositorioPreguntasPostgres.js';
 import { EjecutorLimitado } from './modulos/calificacion/aplicacion/ejecutorLimitado.js';
 import { Lenguaje } from './modulos/calificacion/dominio/catalogos.js';
@@ -39,6 +40,7 @@ function arrancar(): void {
     repositorioPreguntas: new RepositorioPreguntasPostgres(pool),
     repositorioCasosPrueba: new RepositorioCasosPruebaPostgres(pool),
     repositorioAsignaciones: new RepositorioAsignacionesPostgres(pool),
+    repositorioConsultas: new RepositorioConsultasPostgres(pool),
     repositorioPresentacion: new RepositorioPresentacionPostgres(pool),
     repositorioEnvios: new RepositorioEnviosPostgres(pool),
     repositorioResultados: new RepositorioResultadosPostgres(pool),

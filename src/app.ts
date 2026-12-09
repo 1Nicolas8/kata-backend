@@ -6,6 +6,7 @@ import type {
   RepositorioAsignaciones,
   RepositorioAssessments,
   RepositorioCasosPrueba,
+  RepositorioConsultasAdministrador,
   RepositorioPreguntas,
 } from './modulos/administracion/aplicacion/puertos.js';
 import type { EjecutorCodigo } from './modulos/calificacion/aplicacion/ejecutorCodigo.js';
@@ -18,6 +19,7 @@ export type DependenciasApp = DependenciasInicioSesion & {
   repositorioPreguntas?: RepositorioPreguntas;
   repositorioCasosPrueba?: RepositorioCasosPrueba;
   repositorioAsignaciones?: RepositorioAsignaciones;
+  repositorioConsultas?: RepositorioConsultasAdministrador;
   repositorioPresentacion?: RepositorioPresentacion;
   repositorioEnvios?: RepositorioEnvios;
   repositorioResultados?: RepositorioResultados;
