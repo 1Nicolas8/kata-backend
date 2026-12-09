@@ -7,10 +7,32 @@ on:
 jobs:
   calidad:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # Base desechable solo para esta ejecución: no contiene datos ni credenciales reales.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: kata
+          POSTGRES_PASSWORD: kata_ci
+          POSTGRES_DB: kata_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kata -d kata_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://kata:kata_ci@localhost:5432/kata_ci
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: 1Nicolas8/kata-database
+          path: kata-database
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -18,7 +40,20 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
-      - run: npm run test:cobertura
+      - name: Migrar el esquema con Flyway
+        run: |
+          docker run --rm --network host \
+            -e FLYWAY_URL=jdbc:postgresql://localhost:5432/kata_ci \
+            -e FLYWAY_USER=kata -e FLYWAY_PASSWORD=kata_ci \
+            -v "$PWD/kata-database:/flyway/project" -w /flyway/project \
+            flyway/flyway:11.20.3 -configFiles=flyway.toml migrate
+      - name: Construir las imágenes del entorno aislado
+        run: |
+          for lenguaje in java javascript python; do
+            docker build -t "kata-sandbox-${lenguaje}:1" "imagenes/${lenguaje}"
+          done
+      - name: Pruebas unitarias y de integración con cobertura
+        run: npm run test:cobertura:completa
       - uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -8,6 +8,7 @@
     "crear-administrador": "node dist/scripts/crearAdministrador.js",
     "test": "vitest run --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
     "test:cobertura": "vitest run --coverage --reporter=dot --exclude '**/*.integracion.test.ts' --exclude 'node_modules/**'",
+    "test:cobertura:completa": "vitest run --coverage --reporter=dot --exclude 'node_modules/**'",
     "test:integracion": "vitest run --reporter=dot .integracion.test.ts --passWithNoTests"
   },
   "devDependencies": {
