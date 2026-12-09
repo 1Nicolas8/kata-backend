@@ -6,6 +6,7 @@ import type {
   PreguntaDetalle,
   RepositorioConsultasAdministrador,
 } from '../aplicacion/puertos.js';
+import { calcularFaltantes } from '../dominio/completitudAssessment.js';
 import { Rol } from '../../autenticacion/dominio/roles.js';
 
 export class RepositorioConsultasPostgres implements RepositorioConsultasAdministrador {
@@ -41,11 +42,15 @@ export class RepositorioConsultasPostgres implements RepositorioConsultasAdminis
       descripcion: string;
       tiempo_limite_min: number;
       cantidad_preguntas: number;
-      preguntas_registradas: number;
+      preguntas: Array<{ orden: number; visibles: number; ocultos: number }>;
       activo: boolean;
     }>(
       `SELECT e.id_evaluacion, e.nombre, e.descripcion, e.tiempo_limite_min, e.cantidad_preguntas, e.activo,
-              (SELECT count(*)::int FROM preguntas p WHERE p.id_evaluacion = e.id_evaluacion) AS preguntas_registradas
+              COALESCE((SELECT json_agg(json_build_object('orden', p.orden,
+                                                          'visibles', (SELECT count(*)::int FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND NOT c.es_oculto),
+                                                          'ocultos', (SELECT count(*)::int FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND c.es_oculto))
+                                        ORDER BY p.orden)
+                          FROM preguntas p WHERE p.id_evaluacion = e.id_evaluacion), '[]'::json) AS preguntas
          FROM evaluaciones e
         ORDER BY e.fecha_creacion DESC, e.id_evaluacion`,
     );
@@ -55,7 +60,12 @@ export class RepositorioConsultasPostgres implements RepositorioConsultasAdminis
       descripcion: f.descripcion,
       tiempoLimiteMin: f.tiempo_limite_min,
       cantidadPreguntas: f.cantidad_preguntas,
-      preguntasRegistradas: f.preguntas_registradas,
+      preguntasRegistradas: f.preguntas.length,
+      completo:
+        calcularFaltantes(
+          f.cantidad_preguntas,
+          f.preguntas.map((q) => ({ orden: q.orden, casosVisibles: q.visibles, casosOcultos: q.ocultos })),
+        ).length === 0,
       activo: f.activo,
     }));
   }

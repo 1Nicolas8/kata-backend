@@ -1,3 +1,4 @@
+import { nombreLenguaje } from '../../calificacion/dominio/catalogos.js';
 import { IdentificadorInvalido } from '../../administracion/dominio/errores.js';
 import { esUuid } from '../../administracion/dominio/identificador.js';
 import { EstadoAsignacion, nombreEstado, type NombreEstadoAsignacion } from '../dominio/estadoAsignacion.js';
@@ -22,6 +23,7 @@ export interface DetalleAssessment {
     puntaje: number;
     estado: 'Sin responder' | 'Respondida';
     puntajeObtenido: number;
+    lenguajes: Array<{ id: number; nombre: string }>;
     casosVisibles: Array<{ entrada: string; salidaEsperada: string }>;
   }>;
 }
@@ -91,6 +93,7 @@ async function armarDetalle(
       puntaje: p.puntaje,
       estado: p.respondida ? 'Respondida' : 'Sin responder',
       puntajeObtenido: p.puntajeObtenido,
+      lenguajes: p.lenguajes.map((id) => ({ id, nombre: nombreLenguaje(id) })),
       casosVisibles: p.casos.filter((c) => !c.esOculto).map((c) => ({ entrada: c.entrada, salidaEsperada: c.salidaEsperada })),
     })),
   };

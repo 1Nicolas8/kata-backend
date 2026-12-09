@@ -296,6 +296,7 @@ paths:
                         tiempoLimiteMin: 60
                         cantidadPreguntas: 3
                         preguntasRegistradas: 2
+                        completo: false
                         activo: true
         "401":
           $ref: "#/components/responses/NoAutenticado"
@@ -730,6 +731,13 @@ paths:
                         puntaje: 10
                         estado: Respondida
                         puntajeObtenido: 7
+                        lenguajes:
+                          - id: 1
+                            nombre: Java
+                          - id: 2
+                            nombre: JavaScript
+                          - id: 3
+                            nombre: Python
                         casosVisibles:
                           - entrada: 2 3
                             salidaEsperada: "5"
@@ -740,6 +748,11 @@ paths:
                         puntaje: 10
                         estado: Sin responder
                         puntajeObtenido: 0
+                        lenguajes:
+                          - id: 2
+                            nombre: JavaScript
+                          - id: 3
+                            nombre: Python
                         casosVisibles:
                           - entrada: "4"
                             salidaEsperada: si
@@ -823,6 +836,13 @@ paths:
                         puntaje: 10
                         estado: Respondida
                         puntajeObtenido: 7
+                        lenguajes:
+                          - id: 1
+                            nombre: Java
+                          - id: 2
+                            nombre: JavaScript
+                          - id: 3
+                            nombre: Python
                         casosVisibles:
                           - entrada: 2 3
                             salidaEsperada: "5"
@@ -833,6 +853,11 @@ paths:
                         puntaje: 10
                         estado: Sin responder
                         puntajeObtenido: 0
+                        lenguajes:
+                          - id: 2
+                            nombre: JavaScript
+                          - id: 3
+                            nombre: Python
                         casosVisibles:
                           - entrada: "4"
                             salidaEsperada: si
@@ -1503,6 +1528,7 @@ components:
         - tiempoLimiteMin
         - cantidadPreguntas
         - preguntasRegistradas
+        - completo
         - activo
       properties:
         id:
@@ -1519,6 +1545,9 @@ components:
         preguntasRegistradas:
           type: integer
           description: Preguntas ya registradas.
+        completo:
+          type: boolean
+          description: Verdadero si hay tantas preguntas como las definidas y cada una tiene al menos un caso visible y uno oculto.
         activo:
           type: boolean
     ListadoAssessments:
@@ -1836,6 +1865,7 @@ components:
         - puntaje
         - estado
         - puntajeObtenido
+        - lenguajes
         - casosVisibles
       properties:
         id:
@@ -1856,6 +1886,21 @@ components:
             - Respondida
         puntajeObtenido:
           type: number
+        lenguajes:
+          type: array
+          description: Lenguajes permitidos de la pregunta, ordenados por id.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - nombre
+            properties:
+              id:
+                type: integer
+                description: "1 Java, 2 JavaScript (Node.js), 3 Python."
+              nombre:
+                type: string
         casosVisibles:
           type: array
           items:

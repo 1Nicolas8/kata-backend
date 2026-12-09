@@ -23,6 +23,8 @@ export interface PreguntaAsignada {
   puntaje: number;
   respondida: boolean;
   puntajeObtenido: number;
+  /** Identificadores de los lenguajes permitidos, ordenados por id. */
+  lenguajes: readonly number[];
   casos: readonly CasoPreguntaAsignada[];
 }
 

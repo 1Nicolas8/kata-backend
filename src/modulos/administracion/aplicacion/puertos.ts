@@ -78,6 +78,7 @@ export interface AssessmentListado {
   tiempoLimiteMin: number;
   cantidadPreguntas: number;
   preguntasRegistradas: number;
+  completo: boolean;
   activo: boolean;
 }
 

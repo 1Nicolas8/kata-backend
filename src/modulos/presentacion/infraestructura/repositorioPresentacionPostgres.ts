@@ -68,11 +68,14 @@ export class RepositorioPresentacionPostgres implements RepositorioPresentacion 
       puntaje: number;
       respondida: boolean;
       puntaje_obtenido: string;
+      lenguajes: number[];
       casos: Array<{ entrada: string; salidaEsperada: string; esOculto: boolean }>;
     }>(
       `SELECT p.id_pregunta, p.orden, p.titulo, p.descripcion, p.puntaje,
               u.id_envio IS NOT NULL AS respondida,
               COALESCE(u.puntaje_obtenido, 0) AS puntaje_obtenido,
+              COALESCE((SELECT json_agg(l.id_lenguaje ORDER BY l.id_lenguaje)
+                          FROM pregunta_lenguajes l WHERE l.id_pregunta = p.id_pregunta), '[]'::json) AS lenguajes,
               COALESCE((SELECT json_agg(json_build_object('entrada', c.entrada, 'salidaEsperada', c.salida_esperada,
                                                            'esOculto', c.es_oculto) ORDER BY c.orden)
                           FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND NOT c.es_oculto), '[]'::json) AS casos
@@ -94,6 +97,7 @@ export class RepositorioPresentacionPostgres implements RepositorioPresentacion 
       puntaje: f.puntaje,
       respondida: f.respondida,
       puntajeObtenido: Number(f.puntaje_obtenido),
+      lenguajes: f.lenguajes,
       casos: f.casos as CasoPreguntaAsignada[],
     }));
   }
