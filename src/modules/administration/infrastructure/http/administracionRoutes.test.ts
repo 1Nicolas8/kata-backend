@@ -18,13 +18,13 @@ const tokenIssuer = new JwtTokenIssuer({ llave, clock });
 
 function crearRepositorio() {
   const guardados: UsuarioRegistrado[] = [
-    { id: 'u-1', nombre: 'Ana Admin', correo: 'ana@ejemplo.com', hashClave: 'hash:ClaveSegura1', rol: Rol.Administrador },
+    { id: 'u-1', nombre: 'Ana Admin', correo: 'ana@ejemplo.com', hashClave: 'hash:ClaveSegura1', rol: Rol.Administrador, activo: true },
   ];
   const repository: UsuarioRepository = {
     buscarPorCorreo: async (correo) => guardados.find((u) => u.correo === correo) ?? null,
     crear: async (nuevo: NuevoUsuario) => {
       if (guardados.some((u) => u.correo.toLowerCase() === nuevo.correo.toLowerCase())) throw new CorreoYaRegistrado();
-      const usuario = { id: `u-${guardados.length + 1}`, ...nuevo };
+      const usuario = { id: `u-${guardados.length + 1}`, activo: true, ...nuevo };
       guardados.push(usuario);
       return usuario;
     },

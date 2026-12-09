@@ -81,9 +81,12 @@ const app = crearApp({
   casoPruebaRepository: noUsado(),
   asignacionRepository: noUsado(),
   consultasRepository: noUsado(),
+  cuentaRepository: { estaActiva: async () => true, cambiarEstadoCandidato: async () => null },
   presentacionRepository: noUsado(),
   envioRepository: noUsado(),
   resultadoRepository: noUsado(),
+  resultadosRepository: noUsado(),
+  cierreAutomaticoRepository: noUsado(),
   executor: noUsado(),
 });
 
@@ -230,7 +233,9 @@ describe('Contrato OpenAPI · sentido especificación a código', () => {
 describe('Contrato OpenAPI · sentido código a especificación', () => {
   it('toda ruta registrada en la aplicación está documentada (y no sobra ninguna)', () => {
     const pila = (app as unknown as { router: { stack: CapaExpress[] } }).router.stack;
-    const reales = listarRutasReales(pila).map((r) => aFormatoOpenApi(r)).sort();
+    // Las rutas de documentación (/api/docs…, /api/openapi.yaml) sirven el propio contrato y no forman parte de él: se excluyen explícitamente.
+    const esDocumentacion = (ruta: string): boolean => /^GET \/api\/(docs|openapi\.yaml)/.test(ruta);
+    const reales = listarRutasReales(pila).filter((r) => !esDocumentacion(r)).map((r) => aFormatoOpenApi(r)).sort();
     const documentadas = operaciones(especificacion).map((o) => `${o.metodo} ${o.ruta}`).sort();
     expect(reales.length).toBeGreaterThan(0);
     expect(documentadas).toEqual(reales);
@@ -239,6 +244,22 @@ describe('Contrato OpenAPI · sentido código a especificación', () => {
 
 describe('Contrato OpenAPI · consistencia de la especificación', () => {
   const todas = operaciones(especificacion);
+
+  it('declara primero el mismo origen como servidor y luego el local, para probar desde la documentación', () => {
+    const servidores = especificacion['servers'] as { url: string }[];
+    expect(servidores.map((s) => s.url)).toEqual(['/', 'http://localhost:3000']);
+  });
+
+  it('solo la operación de inicio de sesión y la de salud omiten security; las demás declaran bearerAuth', () => {
+    for (const o of todas) {
+      const seguridad = o.definicion['security'] as unknown[] | undefined;
+      if (['consultarSalud', 'iniciarSesion'].includes(o.definicion['operationId'] as string)) {
+        expect(seguridad).toEqual([]);
+      } else {
+        expect(seguridad, `${o.metodo} ${o.ruta}`).toEqual([{ bearerAuth: [] }]);
+      }
+    }
+  });
 
   it('cada operationId existe, es único y está en camelCase', () => {
     const ids = todas.map((o) => o.definicion['operationId']);

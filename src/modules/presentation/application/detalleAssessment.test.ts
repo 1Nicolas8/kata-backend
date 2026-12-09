@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AssessmentInactivo } from '../../administration/domain/errors.js';
 import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado } from '../domain/errors.js';
 import { IdentificadorInvalido } from '../../administration/domain/errors.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from './detalleAssessment.js';
@@ -24,7 +25,7 @@ const preguntas: PreguntaAsignada[] = [
   },
 ];
 
-function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propietario = idCandidato) {
+function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propietario = idCandidato, assessmentActivo = true) {
   const estado = { ...inicial };
   const llamadas: string[] = [];
   const presentacionRepository: PresentacionRepository = {
@@ -33,7 +34,7 @@ function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propie
       llamadas.push(`buscar:${id}:${candidato}`);
       if (id !== idAsignacion || candidato !== propietario) return null;
       const asignacion: AsignacionCandidato = {
-        id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null,
+        id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null, assessmentActivo,
       };
       return asignacion;
     },
@@ -201,5 +202,21 @@ describe('HU-R1-009 · Solo assessments propios (detalle)', () => {
       obtenerDetalleAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) }),
     ).rejects.toBeInstanceOf(AsignacionNoEncontrada);
     expect(llamadas).not.toContain('iniciar');
+  });
+});
+
+describe('HU-R2-002 · Inicio de un assessment desactivado', () => {
+  it('no permite iniciar un assessment desactivado que no se había iniciado', async () => {
+    const { presentacionRepository, llamadas } = entorno({ idEstado: 1, fechaInicio: null }, idCandidato, false);
+    await expect(iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) })).rejects.toBeInstanceOf(
+      AssessmentInactivo,
+    );
+    expect(llamadas).not.toContain('iniciar');
+  });
+
+  it('las asignaciones ya iniciadas siguen su curso aunque el assessment se desactive', async () => {
+    const { presentacionRepository } = entorno({ idEstado: 2, fechaInicio: inicio }, idCandidato, false);
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(300) });
+    expect(detalle.estado).toBe('En curso');
   });
 });

@@ -15,7 +15,7 @@ const passwordHasher = new BcryptPasswordHasher({ costo: 4 });
 function prepararEscenario(duplicado = false) {
   const crear = vi.fn(async (usuario: NuevoUsuario) => {
     if (duplicado) throw new CorreoYaRegistrado();
-    return { id: 'u-9', ...usuario };
+    return { id: 'u-9', activo: true, ...usuario };
   });
   const usuarioRepository: UsuarioRepository = { buscarPorCorreo: vi.fn(), crear };
   return { crear, dependencies: { usuarioRepository, passwordHasher } };

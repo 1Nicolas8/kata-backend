@@ -9,7 +9,7 @@ import { JwtTokenIssuer } from './modules/authentication/infrastructure/jwtToken
 const tokenIssuer = new JwtTokenIssuer({ llave: 'llave-de-prueba-con-al-menos-32-bytes!!', clock: () => new Date('2030-01-01T10:00:00Z') });
 const usuarioRepository: UsuarioRepository = {
   buscarPorCorreo: async () => null,
-  crear: async (n) => ({ id: 'u-9', ...n }),
+  crear: async (n) => ({ id: 'u-9', activo: true, ...n }),
 };
 const passwordHasher: PasswordHasher = { hashear: async (c) => `hash:${c}`, verificar: async () => false };
 

@@ -17,11 +17,18 @@ const usuarioRepository: UsuarioRepository = {
 };
 const passwordHasher: PasswordHasher = { hashear: async (c) => `hash:${c}`, verificar: async () => false };
 
+const noSeUsa = async (): Promise<never> => {
+  throw new Error('no se usa');
+};
+
 const servidores: Server[] = [];
 async function levantar() {
   const guardados: NuevoAssessment[] = [];
   const completos: NuevoAssessmentCompleto[] = [];
   const assessmentRepository: AssessmentRepository = {
+    actualizar: noSeUsa,
+    eliminar: noSeUsa,
+    cambiarEstado: noSeUsa,
     crear: async (nuevo) => {
       guardados.push(nuevo);
       const { creadoPor: _creadoPor, ...datos } = nuevo;

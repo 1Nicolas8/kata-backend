@@ -26,7 +26,7 @@ function entorno(
   const presentacionRepository = {
     buscarAsignacion: async (id, candidato): Promise<AsignacionCandidato | null> =>
       candidato === propietario
-        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin, nombre: 'Algoritmos', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length }
+        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin, nombre: 'Algoritmos', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length, assessmentActivo: true }
         : null,
     finalizar: async (id: string, candidato: string, fecha: Date) => {
       finalizaciones.push([id, candidato, fecha]);

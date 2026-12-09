@@ -24,7 +24,7 @@ function entorno(options: { idEstado?: number; segundos?: number; propietario?: 
       candidato === propietario
         ? {
             id, idEstado: estado.idEstado, fechaInicio: estado.idEstado === 1 ? null : inicio, fechaFin: estado.fechaFin,
-            nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length,
+            nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length, assessmentActivo: true,
           }
         : null,
     listarPreguntas: async () => preguntas,

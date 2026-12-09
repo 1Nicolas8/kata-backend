@@ -26,15 +26,20 @@ function base(cantidadPreguntas: number, preguntas: PreguntaDetalle[]): Assessme
     activo: true,
     preguntas,
     asignados: ['u-1'],
+    tieneEnvios: true,
   };
 }
+const busquedasRecibidas: Array<string | undefined> = [];
 function repositorioCon(detalle: AssessmentDetalleBase | null): AdministradorConsultasRepository {
   return {
-    listarCandidatos: async () => [
-      { id: 'u-1', nombre: 'Ana', correo: 'ana@ejemplo.com', activo: true, fechaCreacion: '2030-01-01T00:00:00.000Z', hash: 'secreto' } as never,
-    ],
+    listarCandidatos: async (busqueda) => {
+      busquedasRecibidas.push(busqueda);
+      return [
+        { id: 'u-1', nombre: 'Ana', correo: 'ana@ejemplo.com', activo: true, fechaCreacion: '2030-01-01T00:00:00.000Z', cantidadAssessmentsAsignados: 2, hash: 'secreto' } as never,
+      ];
+    },
     listarAssessments: async () => [
-      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
+      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true, tieneEnvios: true },
     ],
     obtenerAssessment: async () => detalle,
   };
@@ -44,17 +49,32 @@ describe('HU-R1-004 · Listado de assessments', () => {
   it('devuelve cada assessment con su conteo de preguntas registradas', async () => {
     const lista = await listarAssessments({ consultasRepository: repositorioCon(null) });
     expect(lista).toEqual([
-      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true },
+      { id: 'a-1', nombre: 'B', descripcion: 'x', tiempoLimiteMin: 30, cantidadPreguntas: 2, preguntasRegistradas: 1, completo: false, activo: true, tieneEnvios: true },
     ]);
   });
 });
 
 describe('Listado de candidatos para el administrador', () => {
   it('expone solo los campos del contrato, sin datos de credenciales', async () => {
-    const lista = await listarCandidatos({ consultasRepository: repositorioCon(null) });
+    const lista = await listarCandidatos({}, { consultasRepository: repositorioCon(null) });
     expect(lista).toEqual([
-      { id: 'u-1', nombre: 'Ana', correo: 'ana@ejemplo.com', activo: true, fechaCreacion: '2030-01-01T00:00:00.000Z' },
+      { id: 'u-1', nombre: 'Ana', correo: 'ana@ejemplo.com', activo: true, fechaCreacion: '2030-01-01T00:00:00.000Z', cantidadAssessmentsAsignados: 2 },
     ]);
+  });
+});
+
+describe('HU-R2-004 · Búsqueda de candidatos', () => {
+  it('pasa el término recortado al repositorio', async () => {
+    busquedasRecibidas.length = 0;
+    await listarCandidatos({ busqueda: '  ana  ' }, { consultasRepository: repositorioCon(null) });
+    expect(busquedasRecibidas).toEqual(['ana']);
+  });
+
+  it('un término vacío o solo de espacios equivale a no filtrar', async () => {
+    busquedasRecibidas.length = 0;
+    await listarCandidatos({ busqueda: '   ' }, { consultasRepository: repositorioCon(null) });
+    await listarCandidatos({}, { consultasRepository: repositorioCon(null) });
+    expect(busquedasRecibidas).toEqual([undefined, undefined]);
   });
 });
 
@@ -65,6 +85,12 @@ describe('HU-R1-006 · Casos mínimos por pregunta (detalle del assessment)', ()
     expect(resultado.faltantes).toEqual([]);
     expect(resultado.preguntas).toHaveLength(1);
     expect(resultado.asignados).toEqual(['u-1']);
+  });
+
+  it('conserva el indicador tieneEnvios del repositorio', async () => {
+    const sinEnvios = { ...base(1, [pregunta(1, [false, true])]), tieneEnvios: false };
+    expect((await obtenerDetalleAssessment(idAssessment, { consultasRepository: repositorioCon(sinEnvios) })).tieneEnvios).toBe(false);
+    expect((await obtenerDetalleAssessment(idAssessment, { consultasRepository: repositorioCon(base(1, [])) })).tieneEnvios).toBe(true);
   });
 
   it('identifica la pregunta sin casos ocultos y las preguntas por registrar', async () => {

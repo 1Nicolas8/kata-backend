@@ -8,7 +8,7 @@ const idPregunta = '7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18';
 
 function preparar() {
   const crear = vi.fn(async (nuevo: NuevoCasoPrueba) => ({ id: 'c-1', orden: 1, ...nuevo }));
-  const casoPruebaRepository: CasoPruebaRepository = { crear };
+  const casoPruebaRepository: CasoPruebaRepository = { crear, actualizar: vi.fn(), eliminar: vi.fn() };
   return { crear, dependencies: { casoPruebaRepository } };
 }
 

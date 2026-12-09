@@ -29,9 +29,9 @@ afterEach(async () => {
 
 /** La asignación pertenece a candidatoA. */
 async function levantar(
-  options: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion; respondida?: boolean; sinCasos?: boolean } = {},
+  options: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion; respondida?: boolean; sinCasos?: boolean; cuentaActiva?: boolean } = {},
 ) {
-  const { idEstado = 2, segundos = 600, falla, resultado, respondida = false, sinCasos = false } = options;
+  const { idEstado = 2, segundos = 600, falla, resultado, respondida = false, sinCasos = false, cuentaActiva } = options;
   const finalizaciones: Date[] = [];
   const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin: (idEstado === 3 ? inicio : null) as Date | null };
   const consultasListado: string[] = [];
@@ -40,14 +40,14 @@ async function levantar(
       if (falla) throw falla;
       consultasListado.push(idCandidato);
       const propia: AsignacionCandidato = {
-        id: idAsignacion, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 1,
+        id: idAsignacion, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 1, assessmentActivo: true,
       };
       return idCandidato === candidatoA ? [propia] : [];
     },
     buscarAsignacion: async (id, idCandidato) => {
       if (falla) throw falla;
       if (id !== idAsignacion || idCandidato !== candidatoA) return null;
-      return { id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 1 };
+      return { id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 1, assessmentActivo: true };
     },
     listarPreguntas: async () => [
       {
@@ -111,6 +111,9 @@ async function levantar(
   };
   const app = crearApp({
     usuarioRepository, passwordHasher, tokenIssuer: tokenIssuer, presentacionRepository, envioRepository, resultadoRepository, executor,
+    ...(cuentaActiva === undefined
+      ? {}
+      : { cuentaRepository: { estaActiva: async () => cuentaActiva, cambiarEstadoCandidato: async () => null } }),
     clock: () => new Date(inicio.getTime() + segundos * 1000),
   });
   const servidor = await new Promise<Server>((resolver) => {
@@ -527,5 +530,28 @@ describe('HU-R1-015 · Resultados del assessment finalizado (HTTP)', () => {
     const { base } = await levantar({ idEstado: 3 });
     expect((await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET')).status).toBe(401);
     expect((await pedir(`${base}/asignaciones/${idAsignacion}/resultados`, 'GET', await tokenDe(Rol.Administrador))).status).toBe(403);
+  });
+});
+
+describe('HU-R2-005 · Token emitido para una cuenta luego desactivada (HTTP)', () => {
+  it.each([
+    ['GET', '/asignaciones'],
+    ['GET', `/asignaciones/${idAsignacion}`],
+    ['POST', `/asignaciones/${idAsignacion}/iniciar`],
+  ] as const)('%s %s responde 403 CUENTA_INACTIVA', async (metodo, ruta) => {
+    const { base } = await levantar({ cuentaActiva: false });
+    const respuesta = await pedir(`${base}${ruta}`, metodo, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(403);
+    expect((await respuesta.json()).codigo).toBe('CUENTA_INACTIVA');
+  });
+
+  it('una cuenta activa sigue funcionando', async () => {
+    const { base } = await levantar({ cuentaActiva: true });
+    expect((await pedir(`${base}/asignaciones`, 'GET', await tokenDe(Rol.Candidato))).status).toBe(200);
+  });
+
+  it('sin token sigue respondiendo 401', async () => {
+    const { base } = await levantar({ cuentaActiva: false });
+    expect((await pedir(`${base}/asignaciones`, 'GET')).status).toBe(401);
   });
 });

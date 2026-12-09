@@ -19,12 +19,12 @@ let asignaciones: PostgresAsignacionRepository;
 let idAdmin: string;
 let contador = 0;
 
-async function nuevoUsuario(rol: number, fecha?: string): Promise<string> {
+async function nuevoUsuario(rol: number, fecha?: string, nombre = 'Usuario de Prueba', sufijoCorreo = String(contador + 1)): Promise<string> {
   contador += 1;
   const { rows } = await pool.query<{ id_usuario: string }>(
     `INSERT INTO usuarios (id_rol, nombre, correo, hash_contrasena, fecha_creacion)
-     VALUES ($1, 'Usuario de Prueba', $2, 'hash-de-prueba', COALESCE($3::timestamptz, now())) RETURNING id_usuario`,
-    [rol, `${prefijo}-${contador}@ejemplo.test`, fecha ?? null],
+     VALUES ($1, $4, $2, 'hash-de-prueba', COALESCE($3::timestamptz, now())) RETURNING id_usuario`,
+    [rol, `${prefijo}-${sufijoCorreo}@ejemplo.test`, fecha ?? null, nombre],
   );
   return rows[0]!.id_usuario;
 }
@@ -54,11 +54,22 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  await pool.query(
+    `DELETE FROM envios WHERE id_asignacion IN
+       (SELECT a.id_asignacion FROM asignaciones a JOIN evaluaciones e ON e.id_evaluacion = a.id_evaluacion WHERE e.creado_por = $1)`,
+    [idAdmin],
+  );
   await pool.query('DELETE FROM evaluaciones WHERE creado_por = $1', [idAdmin]);
+  await pool.query('DELETE FROM usuarios WHERE correo LIKE $1 AND id_usuario <> $2', [`${prefijo}-%@ejemplo.test`, idAdmin]);
 });
 
 afterAll(async () => {
   if (pool) {
+    await pool.query(
+      `DELETE FROM envios WHERE id_asignacion IN
+         (SELECT a.id_asignacion FROM asignaciones a JOIN evaluaciones e ON e.id_evaluacion = a.id_evaluacion WHERE e.creado_por = $1)`,
+      [idAdmin],
+    );
     await pool.query('DELETE FROM evaluaciones WHERE creado_por = $1', [idAdmin]);
     await pool.query('DELETE FROM usuarios WHERE correo LIKE $1', [`${prefijo}-%@ejemplo.test`]);
     await pool.end();
@@ -72,9 +83,57 @@ describe('Listado de candidatos para el administrador en PostgreSQL', () => {
     const lista = (await consultas.listarCandidatos()).filter((c) => c.correo.startsWith(prefijo));
     expect(lista.map((c) => c.id)).toEqual([reciente, antiguo]);
     expect(lista.some((c) => c.id === idAdmin)).toBe(false);
-    expect(Object.keys(lista[0]!).sort()).toEqual(['activo', 'correo', 'fechaCreacion', 'id', 'nombre']);
+    expect(Object.keys(lista[0]!).sort()).toEqual(['activo', 'cantidadAssessmentsAsignados', 'correo', 'fechaCreacion', 'id', 'nombre']);
     expect(lista[0]!.fechaCreacion).toBe('2021-01-01T00:00:00.000Z');
     expect(JSON.stringify(lista).toLowerCase()).not.toContain('hash');
+  });
+});
+
+describe('HU-R2-004 · Listado de candidatos: assessments asignados y búsqueda (PostgreSQL)', () => {
+  const propios = async (busqueda?: string) =>
+    (await consultas.listarCandidatos(busqueda)).filter((c) => c.correo.startsWith(prefijo));
+
+  it('cuenta los assessments asignados de cada candidato (0 si no tiene)', async () => {
+    const conDos = await nuevoUsuario(2);
+    const sinNinguno = await nuevoUsuario(2);
+    const a1 = await nuevoAssessment(1);
+    const a2 = await nuevoAssessment(1);
+    await pool.query('INSERT INTO asignaciones (id_evaluacion, id_candidato, id_estado) VALUES ($1, $3, 1), ($2, $3, 1)', [a1, a2, conDos]);
+    const lista = await propios();
+    expect(lista.find((c) => c.id === conDos)!.cantidadAssessmentsAsignados).toBe(2);
+    expect(lista.find((c) => c.id === sinNinguno)!.cantidadAssessmentsAsignados).toBe(0);
+  });
+
+  it('filtra por nombre o por correo sin distinguir mayúsculas ni acentos', async () => {
+    const jose = await nuevoUsuario(2, undefined, 'José Pérez', 'jp');
+    await nuevoUsuario(2, undefined, 'Otra Persona', 'otra');
+    expect((await propios('JOSE')).map((c) => c.id)).toEqual([jose]);
+    expect((await propios('pérez')).map((c) => c.id)).toEqual([jose]);
+    expect((await propios(`${prefijo}-JP`.toUpperCase())).map((c) => c.id)).toEqual([jose]);
+  });
+
+  it('el término se busca literalmente: % y _ no son comodines', async () => {
+    const literal = await nuevoUsuario(2, undefined, '100%_real', 'lit');
+    await nuevoUsuario(2, undefined, '100abreal', 'otro');
+    expect((await propios('100%_')).map((c) => c.id)).toEqual([literal]);
+    expect(await propios('%')).toHaveLength(1);
+    expect((await propios('\\')).length).toBe(0);
+  });
+
+  it('sin coincidencias devuelve una lista vacía', async () => {
+    await nuevoUsuario(2);
+    expect(await propios('zzz-no-existe-zzz')).toEqual([]);
+  });
+
+  it('no incluye administradores aunque coincidan', async () => {
+    await nuevoUsuario(1, undefined, 'Admin Coincidente', 'adm');
+    expect((await propios('Coincidente'))).toEqual([]);
+  });
+
+  it('incluye candidatos inactivos con activo false', async () => {
+    const id = await nuevoUsuario(2, undefined, 'Inactivo Prueba', 'ina');
+    await pool.query('UPDATE usuarios SET activo = false WHERE id_usuario = $1', [id]);
+    expect((await propios('Inactivo')).map((c) => [c.id, c.activo])).toEqual([[id, false]]);
   });
 });
 
@@ -157,5 +216,42 @@ describe('HU-R1-006 · Casos mínimos por pregunta: detalle en PostgreSQL', () =
 
   it('devuelve null si el assessment no existe', async () => {
     expect(await consultas.obtenerAssessment(idInexistente)).toBeNull();
+  });
+});
+
+describe('HU-R2-002 · Eliminación y desactivación de assessment: indicador tieneEnvios (PostgreSQL)', () => {
+  async function conEnvio(idAssessment: string): Promise<void> {
+    const pregunta = await preguntas.crear({ idAssessment, titulo: 'P', descripcion: 'x', puntaje: 5, lenguajes: [{ id: 1, plantillaCodigo: null }] });
+    const candidato = await nuevoUsuario(2);
+    const { rows } = await pool.query<{ id_asignacion: string }>(
+      'INSERT INTO asignaciones (id_evaluacion, id_candidato, id_estado, fecha_inicio) VALUES ($1, $2, 2, now()) RETURNING id_asignacion',
+      [idAssessment, candidato],
+    );
+    await pool.query(
+      `INSERT INTO envios (id_asignacion, id_pregunta, id_lenguaje, id_estado, codigo_fuente, casos_exitosos, casos_totales, puntaje_obtenido)
+       VALUES ($1, $2, 1, 1, 'codigo', 1, 2, 5)`,
+      [rows[0]!.id_asignacion, pregunta.id],
+    );
+  }
+
+  it('el listado indica tieneEnvios true solo si alguna asignación tiene envíos', async () => {
+    const conEnvios = await nuevoAssessment(1);
+    const sinEnvios = await nuevoAssessment(1);
+    const soloAsignado = await nuevoAssessment(1);
+    await conEnvio(conEnvios);
+    await pool.query('INSERT INTO asignaciones (id_evaluacion, id_candidato, id_estado) VALUES ($1, $2, 1)', [soloAsignado, await nuevoUsuario(2)]);
+    const lista = await consultas.listarAssessments();
+    const tiene = (id: string) => lista.find((a) => a.id === id)!.tieneEnvios;
+    expect(tiene(conEnvios)).toBe(true);
+    expect(tiene(sinEnvios)).toBe(false);
+    expect(tiene(soloAsignado)).toBe(false);
+  });
+
+  it('el detalle indica tieneEnvios según existan envíos de alguna asignación', async () => {
+    const conEnvios = await nuevoAssessment(1);
+    const sinEnvios = await nuevoAssessment(1);
+    await conEnvio(conEnvios);
+    expect((await consultas.obtenerAssessment(conEnvios))!.tieneEnvios).toBe(true);
+    expect((await consultas.obtenerAssessment(sinEnvios))!.tieneEnvios).toBe(false);
   });
 });

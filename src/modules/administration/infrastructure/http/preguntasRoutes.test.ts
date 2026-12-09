@@ -25,11 +25,17 @@ const passwordHasher: PasswordHasher = { hashear: async (c) => `hash:${c}`, veri
 const idAssessment = '3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30';
 const idPregunta = '7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18';
 
+const noSeUsa = async (): Promise<never> => {
+  throw new Error('no se usa');
+};
+
 const servidores: Server[] = [];
 async function levantar(falla?: Error) {
   const preguntas: NuevaPregunta[] = [];
   const casos: NuevoCasoPrueba[] = [];
   const preguntaRepository: PreguntaRepository = {
+    actualizar: noSeUsa,
+    eliminar: noSeUsa,
     crear: async (nueva) => {
       if (falla) throw falla;
       preguntas.push(nueva);
@@ -37,6 +43,8 @@ async function levantar(falla?: Error) {
     },
   };
   const casoPruebaRepository: CasoPruebaRepository = {
+    actualizar: noSeUsa,
+    eliminar: noSeUsa,
     crear: async (nuevo) => {
       if (falla) throw falla;
       casos.push(nuevo);

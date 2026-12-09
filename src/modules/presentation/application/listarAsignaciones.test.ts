@@ -9,6 +9,7 @@ const base: Omit<AsignacionCandidato, 'id' | 'idEstado' | 'fechaInicio'> = {
   tiempoLimiteMin: 30,
   cantidadPreguntas: 3,
   fechaFin: null,
+  assessmentActivo: true,
 };
 
 function repository(porCandidato: Record<string, AsignacionCandidato[]>, consultados: string[] = []): PresentacionRepository {
@@ -74,5 +75,40 @@ describe('HU-R1-010 · Tiempo agotado (listado)', () => {
     });
     const resultado = await listarAsignaciones({ idCandidato: 'c1' }, { presentacionRepository, clock: () => ahora });
     expect(resultado.asignaciones[0]!.estado).toBe('Finalizada');
+  });
+});
+
+describe('HU-R2-002 · Asignaciones pendientes de un assessment desactivado', () => {
+  const inactivo = { ...base, assessmentActivo: false };
+
+  it('no muestra el assessment desactivado que el candidato aún no inició', async () => {
+    const presentacionRepository = repository({
+      c1: [
+        { ...inactivo, id: 'a1', idEstado: 1, fechaInicio: null },
+        { ...base, id: 'a2', idEstado: 1, fechaInicio: null },
+      ],
+    });
+    const resultado = await listarAsignaciones({ idCandidato: 'c1' }, { presentacionRepository, clock: () => ahora });
+    expect(resultado.asignaciones.map((a) => a.id)).toEqual(['a2']);
+  });
+
+  it('sigue mostrando los desactivados ya iniciados o finalizados', async () => {
+    const presentacionRepository = repository({
+      c1: [
+        { ...inactivo, id: 'a1', idEstado: 2, fechaInicio: new Date('2030-01-01T09:50:00Z') },
+        { ...inactivo, id: 'a2', idEstado: 3, fechaInicio: new Date('2029-12-31T09:00:00Z') },
+      ],
+    });
+    const resultado = await listarAsignaciones({ idCandidato: 'c1' }, { presentacionRepository, clock: () => ahora });
+    expect(resultado.asignaciones.map((a) => [a.id, a.estado])).toEqual([
+      ['a1', 'En curso'],
+      ['a2', 'Finalizada'],
+    ]);
+  });
+
+  it('si solo quedan desactivados pendientes, responde lista vacía con el mensaje de sin asignaciones', async () => {
+    const presentacionRepository = repository({ c1: [{ ...inactivo, id: 'a1', idEstado: 1, fechaInicio: null }] });
+    const resultado = await listarAsignaciones({ idCandidato: 'c1' }, { presentacionRepository, clock: () => ahora });
+    expect(resultado).toEqual({ asignaciones: [], mensaje: 'No tienes evaluaciones asignadas.' });
   });
 });

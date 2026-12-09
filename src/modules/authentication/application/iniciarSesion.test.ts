@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../domain/roles.js';
-import { CamposObligatorios, CredencialesInvalidas } from '../domain/errors.js';
+import { CamposObligatorios, CredencialesInvalidas, CuentaInactiva } from '../domain/errors.js';
 import { BcryptPasswordHasher } from '../infrastructure/bcryptPasswordHasher.js';
 import { JwtTokenIssuer } from '../infrastructure/jwtTokenIssuer.js';
 import { iniciarSesion } from './iniciarSesion.js';
@@ -12,13 +12,14 @@ const tokenIssuer = new JwtTokenIssuer({
   clock: () => new Date('2030-01-01T10:00:00Z'),
 });
 
-async function prepararEscenario() {
+async function prepararEscenario(activo = true) {
   const usuario: UsuarioRegistrado = {
     id: 'u-1',
     nombre: 'Usuario Ejemplo',
     correo: 'usuario@ejemplo.com',
     hashClave: await passwordHasher.hashear('ClavePrueba1'),
     rol: Rol.Candidato,
+    activo,
   };
   const buscarPorCorreo = vi.fn(async (correo: string) =>
     correo === usuario.correo ? usuario : null,
@@ -114,5 +115,40 @@ describe('Modelo de datos · Correo sin distinguir mayúsculas', () => {
     );
     expect(buscarPorCorreo).toHaveBeenCalledWith('usuario@ejemplo.com');
     expect(resultado.usuario.id).toBe('u-1');
+  });
+});
+
+describe('HU-R2-005 · Inicio de sesión con cuenta inactiva', () => {
+  it('con contraseña correcta informa CuentaInactiva y no emite token', async () => {
+    const { dependencies } = await prepararEscenario(false);
+    const emitir = vi.spyOn(tokenIssuer, 'emitir');
+    const error = await iniciarSesion(
+      { correo: 'usuario@ejemplo.com', clave: 'ClavePrueba1' },
+      dependencies,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(CuentaInactiva);
+    expect(error.message).toBe('La cuenta está inactiva. Comunícate con el administrador.');
+    expect(emitir).not.toHaveBeenCalled();
+    emitir.mockRestore();
+  });
+
+  it('con contraseña incorrecta no revela que la cuenta existe: CredencialesInvalidas', async () => {
+    const { dependencies } = await prepararEscenario(false);
+    const error = await iniciarSesion(
+      { correo: 'usuario@ejemplo.com', clave: 'OtraClave99' },
+      dependencies,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(CredencialesInvalidas);
+  });
+});
+
+describe('HU-R2-005 · Reactivación de candidato', () => {
+  it('una cuenta activa vuelve a iniciar sesión y recibe token', async () => {
+    const { dependencies } = await prepararEscenario(true);
+    const resultado = await iniciarSesion(
+      { correo: 'usuario@ejemplo.com', clave: 'ClavePrueba1' },
+      dependencies,
+    );
+    expect(resultado.token).not.toBe('');
   });
 });

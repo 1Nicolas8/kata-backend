@@ -33,7 +33,7 @@ function preparar() {
     activo: true,
     preguntas: nuevo.preguntas.map((_p, i) => ({ id: `p-${i + 1}`, orden: i + 1 })),
   }));
-  const assessmentRepository: AssessmentRepository = { crear, crearCompleto };
+  const assessmentRepository: AssessmentRepository = { crear, crearCompleto, actualizar: vi.fn(), eliminar: vi.fn(), cambiarEstado: vi.fn() };
   return { crear, crearCompleto, dependencies: { assessmentRepository } };
 }
 

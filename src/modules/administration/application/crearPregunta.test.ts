@@ -19,7 +19,7 @@ const idAssessment = '3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30';
 
 function preparar() {
   const crear = vi.fn(async (nueva: NuevaPregunta) => ({ id: 'p-1', orden: 1, ...nueva }));
-  const preguntaRepository: PreguntaRepository = { crear };
+  const preguntaRepository: PreguntaRepository = { crear, actualizar: vi.fn(), eliminar: vi.fn() };
   return { crear, dependencies: { preguntaRepository } };
 }
 

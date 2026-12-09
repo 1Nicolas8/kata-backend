@@ -1,7 +1,9 @@
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EnvioARegistrar } from '../application/ports.js';
+import { AssessmentInactivo } from '../../administration/domain/errors.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from '../application/detalleAssessment.js';
+import { listarAsignaciones } from '../application/listarAsignaciones.js';
 import { PostgresEnvioRepository } from './postgresEnvioRepository.js';
 import { PostgresPresentacionRepository } from './postgresPresentacionRepository.js';
 
@@ -109,7 +111,7 @@ describe('HU-R1-008 · Persistencia del listado en PostgreSQL', () => {
     const e = await escenario();
     const lista = await repository.listarAsignaciones(e.idCandidato);
     expect(lista).toEqual([
-      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null },
+      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null, assessmentActivo: true },
     ]);
   });
 
@@ -370,5 +372,37 @@ describe('HU-R1-012 · Registro de envíos en PostgreSQL', () => {
     expect(filas.rows.map((f) => f.codigo_fuente)).toEqual(['v1', 'v2']);
     const preguntas = await repository.listarPreguntas(e.idAsignacion, e.idCandidato);
     expect(preguntas[0]).toMatchObject({ respondida: true, puntajeObtenido: 3 });
+  });
+});
+
+describe('HU-R2-002 · Assessment desactivado (PostgreSQL)', () => {
+  const desactivar = (idEvaluacion: string) => pool.query('UPDATE evaluaciones SET activo = false WHERE id_evaluacion = $1', [idEvaluacion]);
+  const dependencias = () => ({ presentacionRepository: repository, clock: () => new Date('2030-01-01T10:00:00Z') });
+
+  it('Asignaciones pendientes de un assessment desactivado: el candidato no lo ve en su listado', async () => {
+    const e = await escenario();
+    await desactivar(e.idEvaluacion);
+    expect((await repository.listarAsignaciones(e.idCandidato))[0]).toMatchObject({ assessmentActivo: false });
+    const resultado = await listarAsignaciones({ idCandidato: e.idCandidato }, dependencias());
+    expect(resultado).toEqual({ asignaciones: [], mensaje: 'No tienes evaluaciones asignadas.' });
+  });
+
+  it('Assessment desactivado: iniciar una asignación pendiente responde AssessmentInactivo y no la inicia', async () => {
+    const e = await escenario();
+    await desactivar(e.idEvaluacion);
+    await expect(iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato }, dependencias())).rejects.toBeInstanceOf(
+      AssessmentInactivo,
+    );
+    const { rows } = await pool.query('SELECT id_estado, fecha_inicio FROM asignaciones WHERE id_asignacion = $1', [e.idAsignacion]);
+    expect(rows[0]).toEqual({ id_estado: 1, fecha_inicio: null });
+  });
+
+  it('Assessment desactivado: las asignaciones ya iniciadas siguen su curso y se listan', async () => {
+    const e = await escenario(2);
+    await desactivar(e.idEvaluacion);
+    const resultado = await listarAsignaciones({ idCandidato: e.idCandidato }, dependencias());
+    expect(resultado.asignaciones.map((a) => a.estado)).toEqual(['En curso']);
+    const detalle = await iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato }, dependencias());
+    expect(detalle.estado).toBe('En curso');
   });
 });

@@ -14,8 +14,8 @@ const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
 const ahora = new Date('2030-01-01T10:00:00Z');
 
 const usuarios: UsuarioRegistrado[] = [
-  { id: 'u-1', nombre: 'Ana Admin', correo: 'ana@ejemplo.com', hashClave: 'hash:ClaveSegura1', rol: Rol.Administrador },
-  { id: 'u-2', nombre: 'Carlos Candidato', correo: 'carlos@ejemplo.com', hashClave: 'hash:OtraClave123', rol: Rol.Candidato },
+  { id: 'u-1', nombre: 'Ana Admin', correo: 'ana@ejemplo.com', hashClave: 'hash:ClaveSegura1', rol: Rol.Administrador, activo: true },
+  { id: 'u-2', nombre: 'Carlos Candidato', correo: 'carlos@ejemplo.com', hashClave: 'hash:OtraClave123', rol: Rol.Candidato, activo: true },
 ];
 
 const usuarioRepository: UsuarioRepository = {
@@ -222,5 +222,48 @@ describe('Seguridad y salud de la capa HTTP', () => {
     expect(texto).not.toContain('secreto');
     expect(texto).not.toContain('ruta');
     expect(JSON.parse(texto)).toMatchObject({ codigo: 'ERROR_INTERNO' });
+  });
+});
+
+describe('HU-R2-005 · Inicio de sesión con cuenta inactiva (HTTP)', () => {
+  const inactivo = { id: 'u-2', nombre: 'Cai Candidato', correo: 'cai@ejemplo.com', rol: Rol.Candidato, activo: false };
+  function appConCuenta(estado: { activo: boolean }): express.Express {
+    return crearApp({
+      usuarioRepository: {
+        buscarPorCorreo: async (correo) =>
+          correo === inactivo.correo
+            ? { ...inactivo, activo: estado.activo, hashClave: await passwordHasher.hashear('ClaveSegura1') }
+            : null,
+        crear: async () => {
+          throw new Error('no se usa');
+        },
+      },
+      passwordHasher,
+      tokenIssuer: emisorCon(() => ahora),
+    });
+  }
+
+  it('con contraseña correcta responde 403 CUENTA_INACTIVA y no entrega token', async () => {
+    const base = await levantar(appConCuenta({ activo: false }));
+    const respuesta = await iniciarSesion(base, JSON.stringify({ correo: inactivo.correo, clave: 'ClaveSegura1' }));
+    expect(respuesta.status).toBe(403);
+    const cuerpo = await respuesta.json();
+    expect(cuerpo.codigo).toBe('CUENTA_INACTIVA');
+    expect(JSON.stringify(cuerpo)).not.toContain('token');
+  });
+
+  it('con contraseña incorrecta responde 401 CREDENCIALES_INVALIDAS', async () => {
+    const base = await levantar(appConCuenta({ activo: false }));
+    const respuesta = await iniciarSesion(base, JSON.stringify({ correo: inactivo.correo, clave: 'Incorrecta99' }));
+    expect(respuesta.status).toBe(401);
+    expect((await respuesta.json()).codigo).toBe('CREDENCIALES_INVALIDAS');
+  });
+
+  it('reactivada, vuelve a iniciar sesión', async () => {
+    const estado = { activo: false };
+    const base = await levantar(appConCuenta(estado));
+    estado.activo = true;
+    const respuesta = await iniciarSesion(base, JSON.stringify({ correo: inactivo.correo, clave: 'ClaveSegura1' }));
+    expect(respuesta.status).toBe(200);
   });
 });

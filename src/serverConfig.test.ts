@@ -10,7 +10,17 @@ describe('Arranque del servidor · configuración', () => {
       puerto: 3000,
       urlBaseDatos: 'postgres://usuario@host/base',
       llaveJwt: llave,
+      docsHabilitados: true,
     });
+  });
+
+  it.each([
+    ['false', false],
+    ['FALSE', false],
+    ['true', true],
+    ['', true],
+  ])('DOCS_HABILITADOS=%j se interpreta como %s', (valor, esperado) => {
+    expect(readServerConfig({ ...base, DOCS_HABILITADOS: valor }).docsHabilitados).toBe(esperado);
   });
 
   it.each(['PUERTO', 'DATABASE_URL', 'LLAVE_JWT'])('si falta %s el mensaje nombra la variable', (variable) => {
