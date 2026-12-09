@@ -1,0 +1,2385 @@
+openapi: 3.1.0
+info:
+  title: API de la Plataforma de Evaluación Técnica
+  version: 1.0.0
+  summary: Contrato de la API del Release 1.
+  description: |-
+    Un administrador crea evaluaciones (assessments) con preguntas de programación y casos de prueba; un candidato las resuelve y el sistema califica su código de forma automática en Java, JavaScript (Node.js) y Python.
+
+    Reglas generales para el cliente:
+    - Todas las operaciones, salvo `consultarSalud` e `iniciarSesion`, exigen `Authorization: Bearer <token>`. El rol requerido se indica en `x-rol`.
+    - Toda respuesta de error tiene la forma `{ codigo, mensaje, campos? }` (esquema `Error`); según el caso puede traer además `faltantes` o `preguntasSinResponder`.
+    - El cuerpo de las solicitudes no puede superar 100 kb (413 CUERPO_DEMASIADO_GRANDE). Un cuerpo que no sea JSON válido se trata como ausente y se informa como campos obligatorios faltantes (400).
+    - Los casos de prueba ocultos nunca se devuelven al candidato; solo el administrador los ve.
+    - Una ruta inexistente responde 404 con el código RUTA_NO_ENCONTRADA (no se repite en cada operación).
+    - Los identificadores son UUID; uno con formato inválido responde 400 IDENTIFICADOR_INVALIDO.
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local (el puerto depende de la configuración del servidor).
+tags:
+  - name: Sistema
+    description: Estado del servicio.
+  - name: Autenticación
+    description: Inicio de sesión.
+  - name: Administración
+    description: Gestión de candidatos, assessments, preguntas, casos de prueba y asignaciones. Rol Administrador.
+  - name: Presentación
+    description: Resolución de assessments por el candidato. Rol Candidato.
+paths:
+  /api/salud:
+    get:
+      operationId: consultarSalud
+      tags:
+        - Sistema
+      summary: Consultar el estado del servicio
+      description: Operación pública para verificar que la API responde. No requiere autenticación.
+      security: []
+      responses:
+        "200":
+          description: El servicio está disponible.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Salud"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    estado: ok
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/autenticacion/inicio-sesion:
+    post:
+      operationId: iniciarSesion
+      tags:
+        - Autenticación
+      summary: Iniciar sesión
+      description: "Operación pública. Devuelve un token JWT con vigencia de 60 minutos que se envía en la cabecera `Authorization: Bearer <token>`. El correo se normaliza (sin espacios, en minúsculas). El mismo error 401 se devuelve para correo inexistente y clave incorrecta. Un cuerpo que no sea JSON, esté vacío o tenga campos que no son texto se informa como campos faltantes (400)."
+      security: []
+      requestBody:
+        required: true
+        description: Credenciales del usuario.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInicioSesion"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  correo: ana.admin@ejemplo.com
+                  clave: ClaveSegura1
+      responses:
+        "200":
+          description: Sesión iniciada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoInicioSesion"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3YzFkMGU1Mi04YjNmLTRhNjktYjJkNC0wZTlmNmEzYzVkMTgifQ.firma-ficticia
+                    usuario:
+                      id: 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                      nombre: Ana Administradora
+                      rol: 1
+        "400":
+          description: "Solicitud inválida. Códigos posibles: CAMPOS_OBLIGATORIOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+        "401":
+          description: "No autenticado. Códigos posibles: CREDENCIALES_INVALIDAS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CREDENCIALES_INVALIDAS:
+                  $ref: "#/components/examples/ErrorCredencialesInvalidas"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/candidatos:
+    post:
+      operationId: crearCandidato
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Crear un candidato
+      description: Registra un usuario con rol Candidato. La clave debe tener al menos 8 caracteres y el correo (máximo 254 caracteres) un formato válido; se guarda en minúsculas. La respuesta nunca incluye la clave.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        description: Datos del candidato.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCandidato"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  nombre: Carlos Candidato
+                  correo: carlos.candidato@ejemplo.com
+                  clave: OtraClave123
+      responses:
+        "201":
+          description: Candidato creado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsuarioCreado"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                    nombre: Carlos Candidato
+                    correo: carlos.candidato@ejemplo.com
+                    rol: 2
+        "400":
+          description: "Solicitud inválida. Códigos posibles: CAMPOS_OBLIGATORIOS, CORREO_INVALIDO, CLAVE_INVALIDA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                CORREO_INVALIDO:
+                  $ref: "#/components/examples/ErrorCorreoInvalido"
+                CLAVE_INVALIDA:
+                  $ref: "#/components/examples/ErrorClaveInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: CORREO_YA_REGISTRADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CORREO_YA_REGISTRADO:
+                  $ref: "#/components/examples/ErrorCorreoYaRegistrado"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    get:
+      operationId: listarCandidatos
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Listar candidatos
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Candidatos registrados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListadoCandidatos"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    candidatos:
+                      - id: 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                        nombre: Carlos Candidato
+                        correo: carlos.candidato@ejemplo.com
+                        activo: true
+                        fechaCreacion: 2030-01-01T10:00:00.000Z
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/assessments:
+    post:
+      operationId: crearAssessment
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Crear un assessment
+      description: "Límites: nombre de hasta 150 caracteres, tiempoLimiteMin entero entre 1 y 600 y cantidadPreguntas entero entre 1 y 50. El cuerpo no puede superar 100 kb."
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        description: Datos del assessment.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudAssessment"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  nombre: Algoritmos básicos
+                  descripcion: Evaluación de lógica y estructuras de datos.
+                  tiempoLimiteMin: 60
+                  cantidadPreguntas: 3
+      responses:
+        "201":
+          description: Assessment creado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentCreado"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    cantidadPreguntas: 3
+                    activo: true
+        "400":
+          description: "Solicitud inválida. Códigos posibles: CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, NOMBRE_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                VALORES_NUMERICOS_INVALIDOS:
+                  $ref: "#/components/examples/ErrorValoresNumericosInvalidos"
+                NOMBRE_INVALIDO:
+                  $ref: "#/components/examples/ErrorNombreInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    get:
+      operationId: listarAssessments
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Listar assessments
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Assessments con la cantidad de preguntas ya registradas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListadoAssessments"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    assessments:
+                      - id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                        nombre: Algoritmos básicos
+                        descripcion: Evaluación de lógica y estructuras de datos.
+                        tiempoLimiteMin: 60
+                        cantidadPreguntas: 3
+                        preguntasRegistradas: 2
+                        activo: true
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/assessments/{idAssessment}:
+    get:
+      operationId: obtenerDetalleAssessment
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Obtener el detalle de un assessment
+      description: Incluye todas las preguntas con todos sus casos de prueba (visibles y ocultos, porque quien consulta es el administrador), los identificadores de los candidatos asignados y la lista `faltantes` con lo que impide asignarlo (vacía si está completo).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAssessment
+          in: path
+          required: true
+          description: Identificador del assessment.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalle del assessment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentDetalle"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    cantidadPreguntas: 1
+                    activo: true
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
+                        titulo: Suma de dos números
+                        descripcion: Lee dos enteros y escribe su suma.
+                        puntaje: 10
+                        lenguajes:
+                          - 1
+                          - 2
+                          - 3
+                        casos:
+                          - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                            orden: 1
+                            entrada: 2 3
+                            salidaEsperada: "5"
+                            esOculto: false
+                          - id: 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                            orden: 2
+                            entrada: 10 20
+                            salidaEsperada: "30"
+                            esOculto: true
+                    asignados:
+                      - 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                    faltantes: []
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASSESSMENT_NO_ENCONTRADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoEncontrado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/assessments/{idAssessment}/preguntas:
+    post:
+      operationId: crearPregunta
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Agregar una pregunta a un assessment
+      description: "El orden se asigna de forma consecutiva. Límites: título de hasta 150 caracteres y puntaje entero entre 1 y 32767. Lenguajes del catálogo: 1 Java, 2 JavaScript (Node.js), 3 Python; los repetidos se descartan. No se pueden registrar más preguntas que `cantidadPreguntas` del assessment."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAssessment
+          in: path
+          required: true
+          description: Identificador del assessment.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Datos de la pregunta.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudPregunta"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  titulo: Suma de dos números
+                  descripcion: Lee dos enteros y escribe su suma.
+                  puntaje: 10
+                  lenguajes:
+                    - 1
+                    - 2
+                    - 3
+      responses:
+        "201":
+          description: Pregunta creada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreguntaCreada"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                    idAssessment: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    titulo: Suma de dos números
+                    descripcion: Lee dos enteros y escribe su suma.
+                    puntaje: 10
+                    lenguajes:
+                      - 1
+                      - 2
+                      - 3
+                    orden: 1
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, VALORES_NUMERICOS_INVALIDOS, TITULO_INVALIDO, LENGUAJE_NO_PERMITIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                VALORES_NUMERICOS_INVALIDOS:
+                  $ref: "#/components/examples/ErrorValoresNumericosInvalidos"
+                TITULO_INVALIDO:
+                  $ref: "#/components/examples/ErrorTituloInvalido"
+                LENGUAJE_NO_PERMITIDO:
+                  $ref: "#/components/examples/ErrorLenguajeNoPermitido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASSESSMENT_NO_ENCONTRADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoEncontrado"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: LIMITE_PREGUNTAS_ALCANZADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                LIMITE_PREGUNTAS_ALCANZADO:
+                  $ref: "#/components/examples/ErrorLimitePreguntasAlcanzado"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/preguntas/{idPregunta}/casos-prueba:
+    post:
+      operationId: crearCasoPrueba
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Agregar un caso de prueba a una pregunta
+      description: "Un caso oculto nunca se devuelve al candidato: solo se usa para calificar y el candidato recibe únicamente los conteos. La entrada es opcional (por defecto, texto vacío) y, si se envía, debe ser texto; `salidaEsperada` no puede ser vacía y `esOculto` es obligatorio."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idPregunta
+          in: path
+          required: true
+          description: Identificador de la pregunta.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Datos del caso de prueba.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCasoPrueba"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  entrada: 10 20
+                  salidaEsperada: "30"
+                  esOculto: true
+      responses:
+        "201":
+          description: Caso de prueba creado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasoPruebaCreado"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                    idPregunta: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                    entrada: 10 20
+                    salidaEsperada: "30"
+                    esOculto: true
+                    orden: 2
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: PREGUNTA_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                PREGUNTA_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorPreguntaNoEncontrada"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/administracion/assessments/{idAssessment}/asignaciones:
+    post:
+      operationId: asignarAssessment
+      tags:
+        - Administración
+      x-rol: Administrador
+      summary: Asignar un assessment a candidatos
+      description: "El assessment debe estar completo: todas sus preguntas registradas y cada una con al menos un caso visible y uno oculto; si no, responde 409 ASSESSMENT_INCOMPLETO con la lista `faltantes`. Los identificadores repetidos se descartan. Si alguno ya tiene la asignación, responde 409 ASIGNACION_DUPLICADA. La asignación inicia en estado Pendiente."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAssessment
+          in: path
+          required: true
+          description: Identificador del assessment.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Candidatos a los que se asigna.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudAsignacion"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  idsCandidatos:
+                    - 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+      responses:
+        "201":
+          description: Asignaciones creadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsignacionesCreadas"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    asignaciones:
+                      - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                        idAssessment: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                        idCandidato: 7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18
+                        estado: Pendiente
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASSESSMENT_NO_ENCONTRADO, CANDIDATO_NO_ENCONTRADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoEncontrado"
+                CANDIDATO_NO_ENCONTRADO:
+                  $ref: "#/components/examples/ErrorCandidatoNoEncontrado"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASIGNACION_DUPLICADA, ASSESSMENT_INCOMPLETO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_DUPLICADA:
+                  $ref: "#/components/examples/ErrorAsignacionDuplicada"
+                ASSESSMENT_INCOMPLETO:
+                  $ref: "#/components/examples/ErrorAssessmentIncompleto"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones:
+    get:
+      operationId: listarAsignaciones
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Listar los assessments asignados al candidato
+      description: Solo devuelve las asignaciones del candidato autenticado. Una asignación En curso cuyo tiempo se agotó se informa como Finalizada. Si no hay asignaciones, devuelve una lista vacía y `mensaje`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Asignaciones del candidato.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListadoAsignaciones"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    asignaciones:
+                      - id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                        nombre: Algoritmos básicos
+                        descripcion: Evaluación de lógica y estructuras de datos.
+                        tiempoLimiteMin: 60
+                        cantidadPreguntas: 2
+                        estado: Pendiente
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}:
+    get:
+      operationId: obtenerDetalleAsignacion
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Obtener el detalle de un assessment en curso
+      description: "Devuelve las preguntas con solo sus casos de prueba visibles: los casos ocultos nunca se devuelven al candidato. Solo está disponible mientras el assessment está En curso y dentro del tiempo; si el tiempo se agotó, se finaliza automáticamente y responde 409 ASSESSMENT_FINALIZADO."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalle del assessment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetalleAssessment"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    estado: En curso
+                    fechaInicio: 2030-01-01T10:00:00.000Z
+                    tiempoRestanteSegundos: 3540
+                    puntajeAcumulado: 7
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
+                        titulo: Suma de dos números
+                        descripcion: Lee dos enteros y escribe su suma.
+                        puntaje: 10
+                        estado: Respondida
+                        puntajeObtenido: 7
+                        casosVisibles:
+                          - entrada: 2 3
+                            salidaEsperada: "5"
+                      - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                        orden: 2
+                        titulo: Número par
+                        descripcion: Indica si un entero es par.
+                        puntaje: 10
+                        estado: Sin responder
+                        puntajeObtenido: 0
+                        casosVisibles:
+                          - entrada: "4"
+                            salidaEsperada: si
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_NO_INICIADO, ASSESSMENT_FINALIZADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_INICIADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoIniciado"
+                ASSESSMENT_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentFinalizado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/iniciar:
+    post:
+      operationId: iniciarAssessment
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Iniciar el assessment
+      description: "Registra la hora de inicio y pasa la asignación a En curso. Es idempotente: iniciar de nuevo no reinicia la hora de inicio. No lleva cuerpo. Devuelve el mismo detalle que la consulta, sin casos ocultos."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Assessment en curso.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetalleAssessment"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    descripcion: Evaluación de lógica y estructuras de datos.
+                    tiempoLimiteMin: 60
+                    estado: En curso
+                    fechaInicio: 2030-01-01T10:00:00.000Z
+                    tiempoRestanteSegundos: 3540
+                    puntajeAcumulado: 7
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
+                        titulo: Suma de dos números
+                        descripcion: Lee dos enteros y escribe su suma.
+                        puntaje: 10
+                        estado: Respondida
+                        puntajeObtenido: 7
+                        casosVisibles:
+                          - entrada: 2 3
+                            salidaEsperada: "5"
+                      - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                        orden: 2
+                        titulo: Número par
+                        descripcion: Indica si un entero es par.
+                        puntaje: 10
+                        estado: Sin responder
+                        puntajeObtenido: 0
+                        casosVisibles:
+                          - entrada: "4"
+                            salidaEsperada: si
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_FINALIZADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentFinalizado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/preguntas/{idPregunta}/ejecutar:
+    post:
+      operationId: ejecutarCodigo
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Ejecutar el código contra los casos visibles
+      description: Ejecuta en un entorno aislado solo contra los casos de prueba visibles de la pregunta. No registra el envío ni modifica el puntaje. Los casos ocultos nunca se ejecutan ni se devuelven aquí. El cuerpo no puede superar 100 kb y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python). Si hay error de compilación, `compilacionExitosa` es false, `casos` queda vacío y `mensajeError` trae el detalle.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+        - name: idPregunta
+          in: path
+          required: true
+          description: Identificador de la pregunta.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Código del candidato.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCodigo"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  idLenguaje: 3
+                  codigo: |-
+                    a, b = map(int, input().split())
+                    print(a + b)
+      responses:
+        "200":
+          description: Resultado de la ejecución.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoEjecucion"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    compilacionExitosa: true
+                    estado: Calificado
+                    casos:
+                      - entrada: 2 3
+                        salidaEsperada: "5"
+                        salidaObtenida: "5"
+                        exitoso: true
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, CODIGO_VACIO, LENGUAJE_NO_PERMITIDO_EN_PREGUNTA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                CODIGO_VACIO:
+                  $ref: "#/components/examples/ErrorCodigoVacio"
+                LENGUAJE_NO_PERMITIDO_EN_PREGUNTA:
+                  $ref: "#/components/examples/ErrorLenguajeNoPermitidoEnPregunta"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA, PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+                PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION:
+                  $ref: "#/components/examples/ErrorPreguntaNoEncontradaEnAsignacion"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_FINALIZADO, ASSESSMENT_NO_INICIADO, TIEMPO_AGOTADO, PREGUNTA_SIN_CASOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentFinalizado"
+                ASSESSMENT_NO_INICIADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoIniciado"
+                TIEMPO_AGOTADO:
+                  $ref: "#/components/examples/ErrorTiempoAgotado"
+                PREGUNTA_SIN_CASOS:
+                  $ref: "#/components/examples/ErrorPreguntaSinCasos"
+        "413":
+          description: "Contenido demasiado grande. Códigos posibles: CODIGO_DEMASIADO_LARGO, CUERPO_DEMASIADO_GRANDE."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CODIGO_DEMASIADO_LARGO:
+                  $ref: "#/components/examples/ErrorCodigoDemasiadoLargo"
+                CUERPO_DEMASIADO_GRANDE:
+                  $ref: "#/components/examples/ErrorCuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/preguntas/{idPregunta}/enviar:
+    post:
+      operationId: enviarRespuesta
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Enviar la respuesta de una pregunta
+      description: Califica el código contra todos los casos de prueba y registra un envío nuevo (cada envío se conserva; la pregunta se evalúa con el último). De los casos ocultos solo se devuelve el conteo (`casosOcultos`), nunca su contenido. El cuerpo no puede superar 100 kb y el código no puede superar 100 000 caracteres. El lenguaje debe estar permitido para la pregunta (1 Java, 2 JavaScript Node.js, 3 Python).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+        - name: idPregunta
+          in: path
+          required: true
+          description: Identificador de la pregunta.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        description: Código del candidato.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCodigo"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  idLenguaje: 3
+                  codigo: |-
+                    a, b = map(int, input().split())
+                    print(a + b)
+      responses:
+        "200":
+          description: Resultado del envío.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoEnvio"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    idEnvio: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                    estado: Calificado
+                    porcentajeCasosExitosos: 100
+                    puntaje: 10
+                    preguntaCorrecta: true
+                    casosEjecutados: 2
+                    casosExitosos: 2
+                    casosFallidos: 0
+                    casosVisibles:
+                      - entrada: 2 3
+                        salidaEsperada: "5"
+                        salidaObtenida: "5"
+                        exitoso: true
+                    casosOcultos:
+                      total: 1
+                      exitosos: 1
+                    puntajeAcumulado: 10
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, CODIGO_VACIO, LENGUAJE_NO_PERMITIDO_EN_PREGUNTA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+                CAMPOS_OBLIGATORIOS:
+                  $ref: "#/components/examples/ErrorCamposObligatorios"
+                CODIGO_VACIO:
+                  $ref: "#/components/examples/ErrorCodigoVacio"
+                LENGUAJE_NO_PERMITIDO_EN_PREGUNTA:
+                  $ref: "#/components/examples/ErrorLenguajeNoPermitidoEnPregunta"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA, PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+                PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION:
+                  $ref: "#/components/examples/ErrorPreguntaNoEncontradaEnAsignacion"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_FINALIZADO, ASSESSMENT_NO_INICIADO, TIEMPO_AGOTADO, PREGUNTA_SIN_CASOS."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentFinalizado"
+                ASSESSMENT_NO_INICIADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoIniciado"
+                TIEMPO_AGOTADO:
+                  $ref: "#/components/examples/ErrorTiempoAgotado"
+                PREGUNTA_SIN_CASOS:
+                  $ref: "#/components/examples/ErrorPreguntaSinCasos"
+        "413":
+          description: "Contenido demasiado grande. Códigos posibles: CODIGO_DEMASIADO_LARGO, CUERPO_DEMASIADO_GRANDE."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                CODIGO_DEMASIADO_LARGO:
+                  $ref: "#/components/examples/ErrorCodigoDemasiadoLargo"
+                CUERPO_DEMASIADO_GRANDE:
+                  $ref: "#/components/examples/ErrorCuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/finalizar:
+    post:
+      operationId: finalizarAssessment
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Finalizar el assessment
+      description: "Si quedan preguntas sin responder exige `confirmar: true`; si no, responde 409 CONFIRMACION_REQUERIDA con `preguntasSinResponder`. Las preguntas sin responder aportan puntaje cero. Es idempotente: finalizar un assessment ya finalizado devuelve su fecha de fin original. El cuerpo es opcional."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        description: Confirmación explícita.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudFinalizacion"
+            examples:
+              ejemplo:
+                summary: Ejemplo con datos ficticios
+                value:
+                  confirmar: true
+      responses:
+        "200":
+          description: Assessment finalizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoFinalizacion"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    estado: Finalizada
+                    fechaFin: 2030-01-01T10:45:00.000Z
+                    preguntasSinResponder: 0
+                    puntajeAcumulado: 17
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_NO_INICIADO, CONFIRMACION_REQUERIDA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_INICIADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoIniciado"
+                CONFIRMACION_REQUERIDA:
+                  $ref: "#/components/examples/ErrorConfirmacionRequerida"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+  /api/presentacion/asignaciones/{idAsignacion}/resultados:
+    get:
+      operationId: obtenerResultados
+      tags:
+        - Presentación
+      x-rol: Candidato
+      summary: Consultar los resultados de un assessment finalizado
+      description: Solo disponible cuando el assessment está Finalizada. Cada pregunta se evalúa con su último envío; las no respondidas cuentan con puntaje cero y como incorrectas. Solo se exponen conteos de casos, nunca su contenido.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: idAsignacion
+          in: path
+          required: true
+          description: Identificador de la asignación del candidato autenticado.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Resultados del assessment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadosAssessment"
+              examples:
+                ejemplo:
+                  summary: Ejemplo con datos ficticios
+                  value:
+                    id: 3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30
+                    nombre: Algoritmos básicos
+                    estado: Finalizada
+                    fechaInicio: 2030-01-01T10:00:00.000Z
+                    fechaFin: 2030-01-01T10:45:00.000Z
+                    tiempoConsumidoSegundos: 2700
+                    puntajeObtenido: 17
+                    puntajeMaximo: 20
+                    preguntasCorrectas: 1
+                    preguntasIncorrectas: 1
+                    preguntas:
+                      - id: a41e6b07-5c2d-4f83-8e19-6b0d7c3a9f52
+                        orden: 1
+                        titulo: Suma de dos números
+                        estado: Respondida
+                        correcta: true
+                        casosExitosos: 2
+                        casosTotales: 2
+                        porcentajeCasosExitosos: 100
+                        puntaje: 10
+                        puntajeObtenido: 10
+                      - id: c9d85e13-2f6a-4b70-a1e4-8d3b5f7c0a26
+                        orden: 2
+                        titulo: Número par
+                        estado: Respondida
+                        correcta: false
+                        casosExitosos: 1
+                        casosTotales: 2
+                        porcentajeCasosExitosos: 50
+                        puntaje: 10
+                        puntajeObtenido: 7
+        "400":
+          description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                IDENTIFICADOR_INVALIDO:
+                  $ref: "#/components/examples/ErrorIdentificadorInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermiso"
+        "404":
+          description: "Recurso inexistente. Códigos posibles: ASIGNACION_NO_ENCONTRADA."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASIGNACION_NO_ENCONTRADA:
+                  $ref: "#/components/examples/ErrorAsignacionNoEncontrada"
+        "409":
+          description: "Conflicto con el estado actual del recurso. Códigos posibles: ASSESSMENT_NO_FINALIZADO."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ASSESSMENT_NO_FINALIZADO:
+                  $ref: "#/components/examples/ErrorAssessmentNoFinalizado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token obtenido en `iniciarSesion`.
+  schemas:
+    Error:
+      type: object
+      description: Forma común de todas las respuestas de error.
+      additionalProperties: false
+      required:
+        - codigo
+        - mensaje
+      properties:
+        codigo:
+          type: string
+          description: Código estable del error (ver los ejemplos de cada operación).
+        mensaje:
+          type: string
+          description: Mensaje en español para mostrar al usuario.
+        campos:
+          type: array
+          items:
+            type: string
+          description: Campos con problema. Solo en CAMPOS_OBLIGATORIOS y VALORES_NUMERICOS_INVALIDOS.
+        faltantes:
+          type: array
+          items:
+            type: string
+          description: Motivos por los que el assessment está incompleto. Solo en ASSESSMENT_INCOMPLETO.
+        preguntasSinResponder:
+          type: integer
+          description: Cantidad de preguntas sin responder. Solo en CONFIRMACION_REQUERIDA.
+    Salud:
+      type: object
+      additionalProperties: false
+      required:
+        - estado
+      properties:
+        estado:
+          type: string
+          enum:
+            - ok
+    SolicitudInicioSesion:
+      type: object
+      additionalProperties: false
+      required:
+        - correo
+        - clave
+      properties:
+        correo:
+          type: string
+          description: Correo del usuario.
+        clave:
+          type: string
+          description: Clave del usuario.
+    ResultadoInicioSesion:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+        - usuario
+      properties:
+        token:
+          type: string
+          description: Token JWT; vigencia de 60 minutos.
+        usuario:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - nombre
+            - rol
+          properties:
+            id:
+              type: string
+              description: Identificador del usuario.
+              format: uuid
+            nombre:
+              type: string
+            rol:
+              type: integer
+              description: "Rol: 1 Administrador, 2 Candidato."
+              enum:
+                - 1
+                - 2
+    SolicitudCandidato:
+      type: object
+      additionalProperties: false
+      required:
+        - nombre
+        - correo
+        - clave
+      properties:
+        nombre:
+          type: string
+        correo:
+          type: string
+          description: Correo con formato válido (máximo 254 caracteres).
+        clave:
+          type: string
+          description: Mínimo 8 caracteres.
+    UsuarioCreado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - correo
+        - rol
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        correo:
+          type: string
+        rol:
+          type: integer
+          description: "Rol: 1 Administrador, 2 Candidato."
+          enum:
+            - 1
+            - 2
+    CandidatoListado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - correo
+        - activo
+        - fechaCreacion
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        correo:
+          type: string
+        activo:
+          type: boolean
+        fechaCreacion:
+          type: string
+          format: date-time
+    ListadoCandidatos:
+      type: object
+      additionalProperties: false
+      required:
+        - candidatos
+      properties:
+        candidatos:
+          type: array
+          items:
+            $ref: "#/components/schemas/CandidatoListado"
+    SolicitudAssessment:
+      type: object
+      additionalProperties: false
+      required:
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+      properties:
+        nombre:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+          description: Minutos, entre 1 y 600.
+          minimum: 1
+          maximum: 600
+        cantidadPreguntas:
+          type: integer
+          description: Cantidad de preguntas que tendrá, entre 1 y 50.
+          minimum: 1
+          maximum: 50
+    AssessmentCreado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+        - activo
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        cantidadPreguntas:
+          type: integer
+        activo:
+          type: boolean
+    AssessmentListado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+        - preguntasRegistradas
+        - activo
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        cantidadPreguntas:
+          type: integer
+        preguntasRegistradas:
+          type: integer
+          description: Preguntas ya registradas.
+        activo:
+          type: boolean
+    ListadoAssessments:
+      type: object
+      additionalProperties: false
+      required:
+        - assessments
+      properties:
+        assessments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssessmentListado"
+    CasoPruebaDetalle:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - orden
+        - entrada
+        - salidaEsperada
+        - esOculto
+      properties:
+        id:
+          type: string
+          format: uuid
+        orden:
+          type: integer
+        entrada:
+          type: string
+        salidaEsperada:
+          type: string
+        esOculto:
+          type: boolean
+          description: Si es oculto, el candidato nunca lo ve.
+    PreguntaDetalle:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - orden
+        - titulo
+        - descripcion
+        - puntaje
+        - lenguajes
+        - casos
+      properties:
+        id:
+          type: string
+          format: uuid
+        orden:
+          type: integer
+        titulo:
+          type: string
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+        lenguajes:
+          type: array
+          items:
+            type: integer
+            enum:
+              - 1
+              - 2
+              - 3
+          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+        casos:
+          type: array
+          items:
+            $ref: "#/components/schemas/CasoPruebaDetalle"
+    AssessmentDetalle:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+        - activo
+        - preguntas
+        - asignados
+        - faltantes
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        cantidadPreguntas:
+          type: integer
+        activo:
+          type: boolean
+        preguntas:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreguntaDetalle"
+        asignados:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Identificadores de los candidatos asignados.
+        faltantes:
+          type: array
+          items:
+            type: string
+          description: Motivos por los que aún no puede asignarse; vacía si está completo.
+    SolicitudPregunta:
+      type: object
+      additionalProperties: false
+      required:
+        - titulo
+        - descripcion
+        - puntaje
+        - lenguajes
+      properties:
+        titulo:
+          type: string
+          description: Hasta 150 caracteres.
+          maxLength: 150
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+          description: Entre 1 y 32767.
+          minimum: 1
+          maximum: 32767
+        lenguajes:
+          type: array
+          items:
+            type: integer
+            enum:
+              - 1
+              - 2
+              - 3
+          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+          minItems: 1
+    PreguntaCreada:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - idAssessment
+        - titulo
+        - descripcion
+        - puntaje
+        - lenguajes
+        - orden
+      properties:
+        id:
+          type: string
+          format: uuid
+        idAssessment:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+        lenguajes:
+          type: array
+          items:
+            type: integer
+            enum:
+              - 1
+              - 2
+              - 3
+          description: "Lenguajes permitidos: 1 Java, 2 JavaScript (Node.js), 3 Python."
+        orden:
+          type: integer
+          description: Posición consecutiva dentro del assessment.
+    SolicitudCasoPrueba:
+      type: object
+      additionalProperties: false
+      required:
+        - salidaEsperada
+        - esOculto
+      properties:
+        entrada:
+          type: string
+          description: Opcional; si se omite es texto vacío.
+        salidaEsperada:
+          type: string
+          description: Obligatoria, no vacía.
+        esOculto:
+          type: boolean
+          description: Obligatorio.
+    CasoPruebaCreado:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - idPregunta
+        - entrada
+        - salidaEsperada
+        - esOculto
+        - orden
+      properties:
+        id:
+          type: string
+          format: uuid
+        idPregunta:
+          type: string
+          format: uuid
+        entrada:
+          type: string
+        salidaEsperada:
+          type: string
+        esOculto:
+          type: boolean
+        orden:
+          type: integer
+    SolicitudAsignacion:
+      type: object
+      additionalProperties: false
+      required:
+        - idsCandidatos
+      properties:
+        idsCandidatos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          description: Identificadores de candidatos; los repetidos se descartan.
+    AsignacionCreada:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - idAssessment
+        - idCandidato
+        - estado
+      properties:
+        id:
+          type: string
+          format: uuid
+        idAssessment:
+          type: string
+          format: uuid
+        idCandidato:
+          type: string
+          format: uuid
+        estado:
+          type: string
+          enum:
+            - Pendiente
+    AsignacionesCreadas:
+      type: object
+      additionalProperties: false
+      required:
+        - asignaciones
+      properties:
+        asignaciones:
+          type: array
+          items:
+            $ref: "#/components/schemas/AsignacionCreada"
+    ResumenAsignacion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - cantidadPreguntas
+        - estado
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        cantidadPreguntas:
+          type: integer
+        estado:
+          type: string
+          description: Estado de la asignación.
+          enum:
+            - Pendiente
+            - En curso
+            - Finalizada
+    ListadoAsignaciones:
+      type: object
+      additionalProperties: false
+      required:
+        - asignaciones
+      properties:
+        asignaciones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResumenAsignacion"
+        mensaje:
+          type: string
+          description: Solo cuando no hay asignaciones.
+    PreguntaPresentada:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - orden
+        - titulo
+        - descripcion
+        - puntaje
+        - estado
+        - puntajeObtenido
+        - casosVisibles
+      properties:
+        id:
+          type: string
+          format: uuid
+        orden:
+          type: integer
+        titulo:
+          type: string
+        descripcion:
+          type: string
+        puntaje:
+          type: integer
+        estado:
+          type: string
+          enum:
+            - Sin responder
+            - Respondida
+        puntajeObtenido:
+          type: number
+        casosVisibles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - entrada
+              - salidaEsperada
+            properties:
+              entrada:
+                type: string
+              salidaEsperada:
+                type: string
+          description: Solo los casos visibles; los ocultos nunca se devuelven.
+    DetalleAssessment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - descripcion
+        - tiempoLimiteMin
+        - estado
+        - fechaInicio
+        - tiempoRestanteSegundos
+        - puntajeAcumulado
+        - preguntas
+      properties:
+        id:
+          type: string
+          description: Identificador de la asignación.
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        tiempoLimiteMin:
+          type: integer
+        estado:
+          type: string
+          description: Estado de la asignación.
+          enum:
+            - Pendiente
+            - En curso
+            - Finalizada
+        fechaInicio:
+          type: string
+          format: date-time
+        tiempoRestanteSegundos:
+          type: integer
+          description: Segundos que quedan; siempre mayor que cero en esta respuesta.
+        puntajeAcumulado:
+          type: number
+        preguntas:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreguntaPresentada"
+    SolicitudCodigo:
+      type: object
+      additionalProperties: false
+      required:
+        - idLenguaje
+        - codigo
+      properties:
+        idLenguaje:
+          type: integer
+          description: 1 Java, 2 JavaScript (Node.js), 3 Python; debe estar permitido para la pregunta.
+          enum:
+            - 1
+            - 2
+            - 3
+        codigo:
+          type: string
+          description: Código fuente; hasta 100 000 caracteres y no vacío.
+          maxLength: 100000
+    ResultadoEjecucion:
+      type: object
+      additionalProperties: false
+      required:
+        - compilacionExitosa
+        - estado
+        - casos
+      properties:
+        compilacionExitosa:
+          type: boolean
+        estado:
+          type: string
+          description: Estado del envío.
+          enum:
+            - Calificado
+            - Error de compilación
+            - Tiempo excedido
+            - Memoria excedida
+        mensajeError:
+          type: string
+          description: Solo si hubo error de compilación.
+        casos:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - entrada
+              - salidaEsperada
+              - salidaObtenida
+              - exitoso
+            properties:
+              entrada:
+                type: string
+                description: Entrada del caso.
+              salidaEsperada:
+                type: string
+                description: Salida esperada.
+              salidaObtenida:
+                type: string
+                description: Salida que produjo el código.
+              exitoso:
+                type: boolean
+                description: Si la salida coincide con la esperada.
+              error:
+                type: string
+                description: Detalle del fallo de ejecución, si lo hubo.
+    ResultadoEnvio:
+      type: object
+      additionalProperties: false
+      required:
+        - idEnvio
+        - estado
+        - porcentajeCasosExitosos
+        - puntaje
+        - preguntaCorrecta
+        - casosEjecutados
+        - casosExitosos
+        - casosFallidos
+        - casosVisibles
+        - casosOcultos
+        - puntajeAcumulado
+      properties:
+        idEnvio:
+          type: string
+          format: uuid
+        estado:
+          type: string
+          description: Estado del envío.
+          enum:
+            - Calificado
+            - Error de compilación
+            - Tiempo excedido
+            - Memoria excedida
+        mensajeError:
+          type: string
+          description: Solo si hubo error de compilación.
+        porcentajeCasosExitosos:
+          type: number
+        puntaje:
+          type: number
+        preguntaCorrecta:
+          type: boolean
+        casosEjecutados:
+          type: integer
+        casosExitosos:
+          type: integer
+        casosFallidos:
+          type: integer
+        casosVisibles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - entrada
+              - salidaEsperada
+              - salidaObtenida
+              - exitoso
+            properties:
+              entrada:
+                type: string
+                description: Entrada del caso.
+              salidaEsperada:
+                type: string
+                description: Salida esperada.
+              salidaObtenida:
+                type: string
+                description: Salida que produjo el código.
+              exitoso:
+                type: boolean
+                description: Si la salida coincide con la esperada.
+              error:
+                type: string
+                description: Detalle del fallo de ejecución, si lo hubo.
+        casosOcultos:
+          type: object
+          description: Solo conteos; el contenido de los casos ocultos nunca se devuelve.
+          additionalProperties: false
+          required:
+            - total
+            - exitosos
+          properties:
+            total:
+              type: integer
+            exitosos:
+              type: integer
+        puntajeAcumulado:
+          type: number
+          description: Puntaje acumulado del assessment tras este envío.
+    SolicitudFinalizacion:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        confirmar:
+          type: boolean
+          description: Obligatorio en la práctica si hay preguntas sin responder.
+    ResultadoFinalizacion:
+      type: object
+      additionalProperties: false
+      required:
+        - estado
+        - fechaFin
+        - preguntasSinResponder
+        - puntajeAcumulado
+      properties:
+        estado:
+          type: string
+          enum:
+            - Finalizada
+        fechaFin:
+          type: string
+          format: date-time
+        preguntasSinResponder:
+          type: integer
+        puntajeAcumulado:
+          type: number
+    DetalleResultadoPregunta:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - orden
+        - titulo
+        - estado
+        - correcta
+        - casosExitosos
+        - casosTotales
+        - porcentajeCasosExitosos
+        - puntaje
+        - puntajeObtenido
+      properties:
+        id:
+          type: string
+          format: uuid
+        orden:
+          type: integer
+        titulo:
+          type: string
+        estado:
+          type: string
+          enum:
+            - Sin responder
+            - Respondida
+        correcta:
+          type: boolean
+        casosExitosos:
+          type: integer
+        casosTotales:
+          type: integer
+        porcentajeCasosExitosos:
+          type: number
+        puntaje:
+          type: integer
+          description: Puntaje máximo.
+        puntajeObtenido:
+          type: number
+    ResultadosAssessment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - estado
+        - fechaInicio
+        - fechaFin
+        - tiempoConsumidoSegundos
+        - puntajeObtenido
+        - puntajeMaximo
+        - preguntasCorrectas
+        - preguntasIncorrectas
+        - preguntas
+      properties:
+        id:
+          type: string
+          description: Identificador de la asignación.
+          format: uuid
+        nombre:
+          type: string
+        estado:
+          type: string
+          enum:
+            - Finalizada
+        fechaInicio:
+          type: string
+          format: date-time
+        fechaFin:
+          type: string
+          format: date-time
+        tiempoConsumidoSegundos:
+          type: integer
+        puntajeObtenido:
+          type: number
+        puntajeMaximo:
+          type: integer
+        preguntasCorrectas:
+          type: integer
+        preguntasIncorrectas:
+          type: integer
+        preguntas:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetalleResultadoPregunta"
+  responses:
+    NoAutenticado:
+      description: "No autenticado: falta la cabecera `Authorization: Bearer <token>`, el token es inválido (TOKEN_INVALIDO) o expiró (SESION_EXPIRADA)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            TOKEN_INVALIDO:
+              $ref: "#/components/examples/ErrorTokenInvalido"
+            SESION_EXPIRADA:
+              $ref: "#/components/examples/ErrorSesionExpirada"
+    SinPermiso:
+      description: El rol del usuario no permite esta operación (ACCESO_DENEGADO).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            ACCESO_DENEGADO:
+              $ref: "#/components/examples/ErrorAccesoDenegado"
+    CuerpoDemasiadoGrande:
+      description: El cuerpo de la petición supera 100 kb (CUERPO_DEMASIADO_GRANDE).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            CUERPO_DEMASIADO_GRANDE:
+              $ref: "#/components/examples/ErrorCuerpoDemasiadoGrande"
+    ErrorInterno:
+      description: Error inesperado (ERROR_INTERNO); no expone detalles internos.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            ERROR_INTERNO:
+              $ref: "#/components/examples/ErrorErrorInterno"
+  examples:
+    ErrorCamposObligatorios:
+      summary: CAMPOS_OBLIGATORIOS
+      value:
+        codigo: CAMPOS_OBLIGATORIOS
+        mensaje: "Faltan campos obligatorios: correo, clave."
+        campos:
+          - correo
+          - clave
+    ErrorValoresNumericosInvalidos:
+      summary: VALORES_NUMERICOS_INVALIDOS
+      value:
+        codigo: VALORES_NUMERICOS_INVALIDOS
+        mensaje: "Los siguientes campos deben ser enteros mayores que cero y no superar el máximo permitido: tiempoLimiteMin."
+        campos:
+          - tiempoLimiteMin
+    ErrorNombreInvalido:
+      summary: NOMBRE_INVALIDO
+      value:
+        codigo: NOMBRE_INVALIDO
+        mensaje: El nombre del assessment no puede superar los 150 caracteres.
+    ErrorTituloInvalido:
+      summary: TITULO_INVALIDO
+      value:
+        codigo: TITULO_INVALIDO
+        mensaje: El título de la pregunta no puede superar los 150 caracteres.
+    ErrorLenguajeNoPermitido:
+      summary: LENGUAJE_NO_PERMITIDO
+      value:
+        codigo: LENGUAJE_NO_PERMITIDO
+        mensaje: Alguno de los lenguajes indicados no está soportado.
+    ErrorIdentificadorInvalido:
+      summary: IDENTIFICADOR_INVALIDO
+      value:
+        codigo: IDENTIFICADOR_INVALIDO
+        mensaje: El identificador idAssessment no tiene un formato válido.
+    ErrorCorreoInvalido:
+      summary: CORREO_INVALIDO
+      value:
+        codigo: CORREO_INVALIDO
+        mensaje: El correo no tiene un formato válido.
+    ErrorClaveInvalida:
+      summary: CLAVE_INVALIDA
+      value:
+        codigo: CLAVE_INVALIDA
+        mensaje: La contraseña debe tener al menos 8 caracteres.
+    ErrorCodigoVacio:
+      summary: CODIGO_VACIO
+      value:
+        codigo: CODIGO_VACIO
+        mensaje: Debes escribir una solución antes de ejecutar o enviar.
+    ErrorLenguajeNoPermitidoEnPregunta:
+      summary: LENGUAJE_NO_PERMITIDO_EN_PREGUNTA
+      value:
+        codigo: LENGUAJE_NO_PERMITIDO_EN_PREGUNTA
+        mensaje: El lenguaje seleccionado no está permitido para esta pregunta.
+    ErrorCredencialesInvalidas:
+      summary: CREDENCIALES_INVALIDAS
+      value:
+        codigo: CREDENCIALES_INVALIDAS
+        mensaje: Las credenciales son inválidas.
+    ErrorSesionExpirada:
+      summary: SESION_EXPIRADA
+      value:
+        codigo: SESION_EXPIRADA
+        mensaje: La sesión expiró. Inicia sesión nuevamente.
+    ErrorTokenInvalido:
+      summary: TOKEN_INVALIDO
+      value:
+        codigo: TOKEN_INVALIDO
+        mensaje: El token no es válido.
+    ErrorAccesoDenegado:
+      summary: ACCESO_DENEGADO
+      value:
+        codigo: ACCESO_DENEGADO
+        mensaje: No cuentas con permisos para realizar esta acción.
+    ErrorAssessmentNoEncontrado:
+      summary: ASSESSMENT_NO_ENCONTRADO
+      value:
+        codigo: ASSESSMENT_NO_ENCONTRADO
+        mensaje: El assessment indicado no existe.
+    ErrorPreguntaNoEncontrada:
+      summary: PREGUNTA_NO_ENCONTRADA
+      value:
+        codigo: PREGUNTA_NO_ENCONTRADA
+        mensaje: La pregunta indicada no existe.
+    ErrorCandidatoNoEncontrado:
+      summary: CANDIDATO_NO_ENCONTRADO
+      value:
+        codigo: CANDIDATO_NO_ENCONTRADO
+        mensaje: Alguno de los candidatos indicados no existe.
+    ErrorAsignacionNoEncontrada:
+      summary: ASIGNACION_NO_ENCONTRADA
+      value:
+        codigo: ASIGNACION_NO_ENCONTRADA
+        mensaje: La asignación indicada no existe.
+    ErrorPreguntaNoEncontradaEnAsignacion:
+      summary: PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION
+      value:
+        codigo: PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION
+        mensaje: La pregunta indicada no pertenece al assessment.
+    ErrorCorreoYaRegistrado:
+      summary: CORREO_YA_REGISTRADO
+      value:
+        codigo: CORREO_YA_REGISTRADO
+        mensaje: El correo ya está registrado.
+    ErrorAsignacionDuplicada:
+      summary: ASIGNACION_DUPLICADA
+      value:
+        codigo: ASIGNACION_DUPLICADA
+        mensaje: El assessment ya está asignado a alguno de los candidatos indicados.
+    ErrorAssessmentIncompleto:
+      summary: ASSESSMENT_INCOMPLETO
+      value:
+        codigo: ASSESSMENT_INCOMPLETO
+        mensaje: "El assessment está incompleto y no puede asignarse: La pregunta 1 no tiene casos de prueba ocultos."
+        faltantes:
+          - La pregunta 1 no tiene casos de prueba ocultos.
+    ErrorLimitePreguntasAlcanzado:
+      summary: LIMITE_PREGUNTAS_ALCANZADO
+      value:
+        codigo: LIMITE_PREGUNTAS_ALCANZADO
+        mensaje: El assessment ya alcanzó la cantidad de preguntas definida (3).
+    ErrorAssessmentFinalizado:
+      summary: ASSESSMENT_FINALIZADO
+      value:
+        codigo: ASSESSMENT_FINALIZADO
+        mensaje: El assessment ya finalizó y no puede resolverse. Consulta tus resultados.
+    ErrorAssessmentNoIniciado:
+      summary: ASSESSMENT_NO_INICIADO
+      value:
+        codigo: ASSESSMENT_NO_INICIADO
+        mensaje: El assessment aún no ha sido iniciado.
+    ErrorAssessmentNoFinalizado:
+      summary: ASSESSMENT_NO_FINALIZADO
+      value:
+        codigo: ASSESSMENT_NO_FINALIZADO
+        mensaje: Los resultados solo están disponibles cuando el assessment ha finalizado.
+    ErrorTiempoAgotado:
+      summary: TIEMPO_AGOTADO
+      value:
+        codigo: TIEMPO_AGOTADO
+        mensaje: El tiempo del assessment terminó.
+    ErrorConfirmacionRequerida:
+      summary: CONFIRMACION_REQUERIDA
+      value:
+        codigo: CONFIRMACION_REQUERIDA
+        mensaje: Tienes 2 pregunta(s) sin responder. Confirma para finalizar; obtendrán puntaje cero.
+        preguntasSinResponder: 2
+    ErrorPreguntaSinCasos:
+      summary: PREGUNTA_SIN_CASOS
+      value:
+        codigo: PREGUNTA_SIN_CASOS
+        mensaje: La pregunta no tiene casos de prueba disponibles.
+    ErrorCodigoDemasiadoLargo:
+      summary: CODIGO_DEMASIADO_LARGO
+      value:
+        codigo: CODIGO_DEMASIADO_LARGO
+        mensaje: El código supera el tamaño máximo permitido de 100000 caracteres.
+    ErrorCuerpoDemasiadoGrande:
+      summary: CUERPO_DEMASIADO_GRANDE
+      value:
+        codigo: CUERPO_DEMASIADO_GRANDE
+        mensaje: El cuerpo de la petición supera el tamaño permitido.
+    ErrorErrorInterno:
+      summary: ERROR_INTERNO
+      value:
+        codigo: ERROR_INTERNO
+        mensaje: Ocurrió un error inesperado.
