@@ -7,6 +7,8 @@ export interface AsignacionCandidato {
   descripcion: string;
   tiempoLimiteMin: number;
   cantidadPreguntas: number;
+  /** Estado activo del assessment: uno desactivado no puede iniciarse ni mostrarse mientras la asignación siga Pendiente. */
+  assessmentActivo: boolean;
 }
 
 export interface CasoPreguntaAsignada {

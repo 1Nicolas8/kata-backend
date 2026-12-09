@@ -2,6 +2,7 @@ export interface ServerConfig {
   puerto: number;
   urlBaseDatos: string;
   llaveJwt: string;
+  docsHabilitados: boolean;
 }
 
 export function readServerConfig(
@@ -19,5 +20,11 @@ export function readServerConfig(
   if (!Number.isInteger(puerto) || puerto < 0 || puerto > 65535) {
     throw new Error('La variable de entorno PUERTO debe ser un número de puerto válido.');
   }
-  return { puerto, urlBaseDatos: leer('DATABASE_URL'), llaveJwt: leer('LLAVE_JWT') };
+  const docs = entorno['DOCS_HABILITADOS']?.trim().toLowerCase();
+  return {
+    puerto,
+    urlBaseDatos: leer('DATABASE_URL'),
+    llaveJwt: leer('LLAVE_JWT'),
+    docsHabilitados: docs !== 'false',
+  };
 }

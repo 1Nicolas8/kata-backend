@@ -5,6 +5,13 @@ export class CredencialesInvalidas extends Error {
   }
 }
 
+export class CuentaInactiva extends Error {
+  constructor() {
+    super('La cuenta está inactiva. Comunícate con el administrador.');
+    this.name = 'CuentaInactiva';
+  }
+}
+
 export class CamposObligatorios extends Error {
   readonly camposFaltantes: readonly string[];
 

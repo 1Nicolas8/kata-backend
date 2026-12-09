@@ -1,4 +1,4 @@
-import { CamposObligatorios, CredencialesInvalidas } from '../domain/errors.js';
+import { CamposObligatorios, CredencialesInvalidas, CuentaInactiva } from '../domain/errors.js';
 import type { IdRol } from '../domain/roles.js';
 import type { TokenIssuer, PasswordHasher, UsuarioRepository } from './ports.js';
 
@@ -43,6 +43,8 @@ export async function iniciarSesion(
   if (usuario === null || !claveCorrecta) {
     throw new CredencialesInvalidas();
   }
+  // La contraseña ya es correcta: solo ahora se informa que la cuenta está inactiva.
+  if (!usuario.activo) throw new CuentaInactiva();
 
   const token = await tokenIssuer.emitir({ sub: usuario.id, rol: usuario.rol });
   return { token, usuario: { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol } };

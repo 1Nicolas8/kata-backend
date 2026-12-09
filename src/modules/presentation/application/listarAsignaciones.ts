@@ -21,7 +21,9 @@ export async function listarAsignaciones(
   dependencies: { presentacionRepository: PresentacionRepository; clock: Clock },
 ): Promise<ListadoAsignaciones> {
   const ahora = dependencies.clock();
-  const filas = await dependencies.presentacionRepository.listarAsignaciones(solicitud.idCandidato);
+  const todas = await dependencies.presentacionRepository.listarAsignaciones(solicitud.idCandidato);
+  // Un assessment desactivado que el candidato aún no inició no se le muestra.
+  const filas = todas.filter((fila) => fila.assessmentActivo || fila.idEstado !== EstadoAsignacion.Pendiente);
   if (filas.length === 0) return { asignaciones: [], mensaje: 'No tienes evaluaciones asignadas.' };
   return {
     asignaciones: filas.map((fila) => {

@@ -17,10 +17,11 @@ interface FilaAsignacion {
   descripcion: string;
   tiempo_limite_min: number;
   cantidad_preguntas: number;
+  activo: boolean;
 }
 
 const COLUMNAS_ASIGNACION = `a.id_asignacion, a.id_estado, a.fecha_inicio, a.fecha_fin, e.nombre, e.descripcion,
-       e.tiempo_limite_min, e.cantidad_preguntas`;
+       e.tiempo_limite_min, e.cantidad_preguntas, e.activo`;
 
 function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
   return {
@@ -32,6 +33,7 @@ function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
     descripcion: fila.descripcion,
     tiempoLimiteMin: fila.tiempo_limite_min,
     cantidadPreguntas: fila.cantidad_preguntas,
+    assessmentActivo: fila.activo,
   };
 }
 

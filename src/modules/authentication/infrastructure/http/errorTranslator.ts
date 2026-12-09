@@ -1,10 +1,15 @@
 import type { ErrorRequestHandler } from 'express';
 import {
   AsignacionDuplicada,
+  AssessmentConEnvios,
   AssessmentIncompleto,
+  AssessmentInactivo,
   AssessmentNoEncontrado,
   CandidatoNoEncontrado,
+  EnvioNoEncontrado,
   CantidadPreguntasInconsistente,
+  CantidadPreguntasInferiorARegistradas,
+  CasoPruebaNoEncontrado,
   IdentificadorInvalido,
   LenguajeNoPermitido,
   LimitePreguntasAlcanzado,
@@ -36,6 +41,7 @@ import {
   CorreoInvalido,
   CorreoYaRegistrado,
   CredencialesInvalidas,
+  CuentaInactiva,
   SesionExpirada,
   TokenInvalido,
 } from '../../domain/errors.js';
@@ -77,11 +83,18 @@ export function translateError(error: unknown): ErrorResponse {
       cuerpo: { codigo: 'PREGUNTA_INCOMPLETA', mensaje: error.message, faltantes: [...error.faltantes] },
     };
   }
+  if (error instanceof CantidadPreguntasInferiorARegistradas) {
+    return respuesta(400, 'CANTIDAD_PREGUNTAS_INFERIOR_A_REGISTRADAS', error);
+  }
   if (error instanceof LenguajeNoPermitido) return respuesta(400, 'LENGUAJE_NO_PERMITIDO', error);
   if (error instanceof IdentificadorInvalido) return respuesta(400, 'IDENTIFICADOR_INVALIDO', error);
   if (error instanceof AssessmentNoEncontrado) return respuesta(404, 'ASSESSMENT_NO_ENCONTRADO', error);
   if (error instanceof PreguntaNoEncontrada) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA', error);
+  if (error instanceof CasoPruebaNoEncontrado) return respuesta(404, 'CASO_PRUEBA_NO_ENCONTRADO', error);
+  if (error instanceof EnvioNoEncontrado) return respuesta(404, 'ENVIO_NO_ENCONTRADO', error);
   if (error instanceof CandidatoNoEncontrado) return respuesta(404, 'CANDIDATO_NO_ENCONTRADO', error);
+  if (error instanceof AssessmentConEnvios) return respuesta(409, 'ASSESSMENT_CON_ENVIOS', error);
+  if (error instanceof AssessmentInactivo) return respuesta(409, 'ASSESSMENT_INACTIVO', error);
   if (error instanceof AsignacionDuplicada) return respuesta(409, 'ASIGNACION_DUPLICADA', error);
   if (error instanceof AssessmentIncompleto) {
     return {
@@ -109,6 +122,7 @@ export function translateError(error: unknown): ErrorResponse {
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
   if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);
+  if (error instanceof CuentaInactiva) return respuesta(403, 'CUENTA_INACTIVA', error);
   if (error instanceof AccesoDenegado) return respuesta(403, 'ACCESO_DENEGADO', error);
   if (error instanceof CorreoYaRegistrado) return respuesta(409, 'CORREO_YA_REGISTRADO', error);
   if (error instanceof CorreoInvalido) return respuesta(400, 'CORREO_INVALIDO', error);

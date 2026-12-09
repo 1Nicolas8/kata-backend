@@ -1,13 +1,17 @@
 import { Router } from 'express';
+import { cambiarEstadoAssessment } from '../../application/cambiarEstadoAssessment.js';
 import { crearAssessment, type SolicitudPreguntaCompleta } from '../../application/crearAssessment.js';
+import { editarAssessment } from '../../application/editarAssessment.js';
+import { eliminarAssessment } from '../../application/eliminarAssessment.js';
 import type {
   AsignacionRepository,
   AssessmentRepository,
   CasoPruebaRepository,
   AdministradorConsultasRepository,
   PreguntaRepository,
+  ResultadosAdministradorRepository,
 } from '../../application/ports.js';
-import type { TokenIssuer } from '../../../authentication/application/ports.js';
+import type { CuentaRepository, TokenIssuer } from '../../../authentication/application/ports.js';
 import { registrarUsuario, type RegistroDependencies } from '../../../authentication/application/registrarUsuario.js';
 import { CamposObligatorios } from '../../../authentication/domain/errors.js';
 import { Rol } from '../../../authentication/domain/roles.js';
@@ -17,6 +21,8 @@ import { leerBooleano, leerLista, leerNumero, leerTexto, leerValor } from './bod
 import { registerAsignacionesRoutes } from './asignacionesRoutes.js';
 import { registerConsultasRoutes } from './consultasRoutes.js';
 import { registerPreguntasRoutes } from './preguntasRoutes.js';
+import { registerResultadosRoutes } from './resultadosRoutes.js';
+import type { CierreAutomaticoRepository, Clock } from '../../../presentation/application/ports.js';
 
 export type AdministracionDependencies = RegistroDependencies & {
   tokenIssuer: TokenIssuer;
@@ -25,6 +31,10 @@ export type AdministracionDependencies = RegistroDependencies & {
   casoPruebaRepository?: CasoPruebaRepository;
   asignacionRepository?: AsignacionRepository;
   consultasRepository?: AdministradorConsultasRepository;
+  cuentaRepository?: CuentaRepository;
+  resultadosRepository?: ResultadosAdministradorRepository;
+  cierreAutomaticoRepository?: CierreAutomaticoRepository;
+  clock?: Clock;
 };
 
 export function createAdministracionRoutes(dependencies: AdministracionDependencies): Router {
@@ -81,6 +91,48 @@ export function createAdministracionRoutes(dependencies: AdministracionDependenc
       },
     );
   }
+  if (assessmentRepository !== undefined) {
+    const protecciones = [
+      createAuthenticationMiddleware({ tokenIssuer: dependencies.tokenIssuer }),
+      requireRole(Rol.Administrador),
+    ];
+    router.put('/assessments/:idAssessment', ...protecciones, async (req, res, next) => {
+      try {
+        const actualizado = await editarAssessment(
+          {
+            idAssessment: String(req.params['idAssessment']),
+            nombre: leerTexto(req.body, 'nombre'),
+            descripcion: leerTexto(req.body, 'descripcion'),
+            tiempoLimiteMin: leerNumero(req.body, 'tiempoLimiteMin'),
+            cantidadPreguntas: leerNumero(req.body, 'cantidadPreguntas'),
+          },
+          { assessmentRepository },
+        );
+        res.json(actualizado);
+      } catch (error) {
+        next(error);
+      }
+    });
+    router.delete('/assessments/:idAssessment', ...protecciones, async (req, res, next) => {
+      try {
+        await eliminarAssessment({ idAssessment: String(req.params['idAssessment']) }, { assessmentRepository });
+        res.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    });
+    router.patch('/assessments/:idAssessment/estado', ...protecciones, async (req, res, next) => {
+      try {
+        const actualizado = await cambiarEstadoAssessment(
+          { idAssessment: String(req.params['idAssessment']), activo: leerBooleano(req.body, 'activo') },
+          { assessmentRepository },
+        );
+        res.json(actualizado);
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   registerPreguntasRoutes(router, dependencies, [
     createAuthenticationMiddleware({ tokenIssuer: dependencies.tokenIssuer }),
     requireRole(Rol.Administrador),
@@ -90,6 +142,10 @@ export function createAdministracionRoutes(dependencies: AdministracionDependenc
     requireRole(Rol.Administrador),
   ]);
   registerConsultasRoutes(router, dependencies, [
+    createAuthenticationMiddleware({ tokenIssuer: dependencies.tokenIssuer }),
+    requireRole(Rol.Administrador),
+  ]);
+  registerResultadosRoutes(router, dependencies, [
     createAuthenticationMiddleware({ tokenIssuer: dependencies.tokenIssuer }),
     requireRole(Rol.Administrador),
   ]);

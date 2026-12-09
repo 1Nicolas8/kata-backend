@@ -64,6 +64,14 @@ export class CandidatoNoEncontrado extends Error {
   }
 }
 
+/** Variante para operaciones sobre un único candidato; se traduce igual que `CandidatoNoEncontrado`. */
+export class CandidatoIndividualNoEncontrado extends CandidatoNoEncontrado {
+  constructor() {
+    super();
+    this.message = 'El candidato no existe.';
+  }
+}
+
 export class AsignacionDuplicada extends Error {
   constructor() {
     super('El assessment ya está asignado a alguno de los candidatos indicados.');
@@ -109,5 +117,44 @@ export class PreguntaIncompleta extends Error {
     super(`Hay preguntas incompletas: ${faltantes.join(' ')}`);
     this.name = 'PreguntaIncompleta';
     this.faltantes = faltantes;
+  }
+}
+
+export class CantidadPreguntasInferiorARegistradas extends Error {
+  constructor(cantidadPreguntas: number, registradas: number) {
+    super(`La cantidad de preguntas indicada (${cantidadPreguntas}) es menor que las preguntas ya registradas (${registradas}).`);
+    this.name = 'CantidadPreguntasInferiorARegistradas';
+  }
+}
+
+export class AssessmentConEnvios extends Error {
+  constructor(operacion: 'modificar' | 'eliminar') {
+    super(
+      operacion === 'eliminar'
+        ? 'El assessment tiene envíos registrados y no puede eliminarse. Puedes desactivarlo para conservar los resultados.'
+        : 'El assessment tiene envíos registrados: solo se pueden editar su nombre y su descripción, y no se pueden modificar ni eliminar sus preguntas ni sus casos de prueba.',
+    );
+    this.name = 'AssessmentConEnvios';
+  }
+}
+
+export class AssessmentInactivo extends Error {
+  constructor() {
+    super('El assessment está inactivo.');
+    this.name = 'AssessmentInactivo';
+  }
+}
+
+export class CasoPruebaNoEncontrado extends Error {
+  constructor() {
+    super('El caso de prueba indicado no existe.');
+    this.name = 'CasoPruebaNoEncontrado';
+  }
+}
+
+export class EnvioNoEncontrado extends Error {
+  constructor() {
+    super('El envío indicado no existe.');
+    this.name = 'EnvioNoEncontrado';
   }
 }

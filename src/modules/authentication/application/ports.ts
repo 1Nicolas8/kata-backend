@@ -6,6 +6,7 @@ export interface UsuarioRegistrado {
   correo: string;
   hashClave: string;
   rol: IdRol;
+  activo: boolean;
 }
 
 export interface NuevoUsuario {
@@ -19,6 +20,20 @@ export interface UsuarioRepository {
   buscarPorCorreo(correo: string): Promise<UsuarioRegistrado | null>;
   /** Lanza CorreoYaRegistrado si el correo ya existe (sin distinguir mayúsculas). */
   crear(usuario: NuevoUsuario): Promise<UsuarioRegistrado>;
+}
+
+export interface CandidatoEstado {
+  id: string;
+  nombre: string;
+  correo: string;
+  activo: boolean;
+}
+
+export interface CuentaRepository {
+  /** Una cuenta inexistente cuenta como inactiva. */
+  estaActiva(idUsuario: string): Promise<boolean>;
+  /** Devuelve null si no existe o no es candidato (un administrador no se desactiva por esta vía). */
+  cambiarEstadoCandidato(idCandidato: string, activo: boolean): Promise<CandidatoEstado | null>;
 }
 
 export interface PasswordHasher {

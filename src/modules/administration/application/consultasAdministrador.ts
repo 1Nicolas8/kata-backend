@@ -10,9 +10,20 @@ import type {
 
 type Dependencies = { consultasRepository: AdministradorConsultasRepository };
 
-export async function listarCandidatos({ consultasRepository }: Dependencies): Promise<CandidatoListado[]> {
-  const candidatos = await consultasRepository.listarCandidatos();
-  return candidatos.map(({ id, nombre, correo, activo, fechaCreacion }) => ({ id, nombre, correo, activo, fechaCreacion }));
+export async function listarCandidatos(
+  solicitud: { busqueda?: string },
+  { consultasRepository }: Dependencies,
+): Promise<CandidatoListado[]> {
+  const termino = solicitud.busqueda?.trim();
+  const candidatos = await consultasRepository.listarCandidatos(termino === '' ? undefined : termino);
+  return candidatos.map(({ id, nombre, correo, activo, fechaCreacion, cantidadAssessmentsAsignados }) => ({
+    id,
+    nombre,
+    correo,
+    activo,
+    fechaCreacion,
+    cantidadAssessmentsAsignados,
+  }));
 }
 
 export function listarAssessments({ consultasRepository }: Dependencies): Promise<AssessmentListado[]> {

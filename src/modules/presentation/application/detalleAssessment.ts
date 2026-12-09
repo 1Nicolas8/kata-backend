@@ -1,5 +1,5 @@
 import { nombreLenguaje } from '../../grading/domain/catalogs.js';
-import { IdentificadorInvalido } from '../../administration/domain/errors.js';
+import { AssessmentInactivo, IdentificadorInvalido } from '../../administration/domain/errors.js';
 import { esUuid } from '../../administration/domain/identifier.js';
 import { EstadoAsignacion, nombreEstado, type NombreEstadoAsignacion } from '../domain/estadoAsignacion.js';
 import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado } from '../domain/errors.js';
@@ -116,6 +116,7 @@ export async function iniciarAssessment(
   if (asignacion === null) throw new AsignacionNoEncontrada();
   // El repositorio solo inicia si sigue Pendiente: iniciar de nuevo no reinicia la hora de inicio.
   if (asignacion.idEstado === EstadoAsignacion.Pendiente) {
+    if (!asignacion.assessmentActivo) throw new AssessmentInactivo();
     await presentacionRepository.iniciar(solicitud.idAsignacion, solicitud.idCandidato, clock());
   }
   return armarDetalle(solicitud, dependencies);

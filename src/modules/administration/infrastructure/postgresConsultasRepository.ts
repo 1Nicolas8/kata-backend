@@ -7,24 +7,39 @@ import type {
   AdministradorConsultasRepository,
 } from '../application/ports.js';
 import { calcularFaltantes } from '../domain/completitudAssessment.js';
+import { SQL_TIENE_ENVIOS, tieneEnvios } from './consultaEnvios.js';
 import { Rol } from '../../authentication/domain/roles.js';
+
+const ACENTOS = 'áàäâéèëêíìïîóòöôúùüûñ';
+const SIN_ACENTOS = 'aaaaeeeeiiiioooouuuun';
+
+/** Minúsculas, sin acentos y con `\\`, `%` y `_` escapados para usarlo en LIKE ... ESCAPE '\\'. */
+function patronContiene(termino: string): string {
+  const normalizado = termino.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return `%${normalizado.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
 
 export class PostgresConsultasRepository implements AdministradorConsultasRepository {
   constructor(private readonly pool: pg.Pool) {}
 
-  async listarCandidatos(): Promise<CandidatoListado[]> {
+  async listarCandidatos(busqueda?: string): Promise<CandidatoListado[]> {
     const { rows } = await this.pool.query<{
       id_usuario: string;
       nombre: string;
       correo: string;
       activo: boolean;
       fecha_creacion: Date;
+      asignados: number;
     }>(
-      `SELECT id_usuario, nombre, correo, activo, fecha_creacion
-         FROM usuarios
-        WHERE id_rol = $1
-        ORDER BY fecha_creacion DESC, id_usuario`,
-      [Rol.Candidato],
+      `SELECT u.id_usuario, u.nombre, u.correo, u.activo, u.fecha_creacion,
+              (SELECT count(*)::int FROM asignaciones a WHERE a.id_candidato = u.id_usuario) AS asignados
+         FROM usuarios u
+        WHERE u.id_rol = $1
+          AND ($2::text IS NULL
+               OR translate(lower(u.nombre), $3, $4) LIKE $5 ESCAPE '\\'
+               OR translate(lower(u.correo), $3, $4) LIKE $5 ESCAPE '\\')
+        ORDER BY u.fecha_creacion DESC, u.id_usuario`,
+      [Rol.Candidato, busqueda ?? null, ACENTOS, SIN_ACENTOS, patronContiene(busqueda ?? '')],
     );
     return rows.map((f) => ({
       id: f.id_usuario,
@@ -32,6 +47,7 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
       correo: f.correo,
       activo: f.activo,
       fechaCreacion: f.fecha_creacion.toISOString(),
+      cantidadAssessmentsAsignados: f.asignados,
     }));
   }
 
@@ -44,8 +60,10 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
       cantidad_preguntas: number;
       preguntas: Array<{ orden: number; visibles: number; ocultos: number }>;
       activo: boolean;
+      tiene_envios: boolean;
     }>(
       `SELECT e.id_evaluacion, e.nombre, e.descripcion, e.tiempo_limite_min, e.cantidad_preguntas, e.activo,
+              ${SQL_TIENE_ENVIOS} AS tiene_envios,
               COALESCE((SELECT json_agg(json_build_object('orden', p.orden,
                                                           'visibles', (SELECT count(*)::int FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND NOT c.es_oculto),
                                                           'ocultos', (SELECT count(*)::int FROM casos_prueba c WHERE c.id_pregunta = p.id_pregunta AND c.es_oculto))
@@ -67,11 +85,12 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
           f.preguntas.map((q) => ({ orden: q.orden, casosVisibles: q.visibles, casosOcultos: q.ocultos })),
         ).length === 0,
       activo: f.activo,
+      tieneEnvios: f.tiene_envios,
     }));
   }
 
   async obtenerAssessment(idAssessment: string): Promise<AssessmentDetalleBase | null> {
-    const [assessment, preguntas, asignados] = await Promise.all([
+    const [assessment, preguntas, asignados, conEnvios] = await Promise.all([
       this.pool.query<{
         id_evaluacion: string;
         nombre: string;
@@ -110,6 +129,7 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
         'SELECT id_candidato FROM asignaciones WHERE id_evaluacion = $1 ORDER BY fecha_asignacion, id_candidato',
         [idAssessment],
       ),
+      tieneEnvios(this.pool, idAssessment),
     ]);
     const fila = assessment.rows[0];
     if (fila === undefined) return null;
@@ -130,6 +150,7 @@ export class PostgresConsultasRepository implements AdministradorConsultasReposi
         casos: p.casos,
       })),
       asignados: asignados.rows.map((a) => a.id_candidato),
+      tieneEnvios: conEnvios,
     };
   }
 }

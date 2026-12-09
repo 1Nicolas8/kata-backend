@@ -1,7 +1,8 @@
 import { type Request, Router } from 'express';
-import type { TokenIssuer } from '../../../authentication/application/ports.js';
+import type { CuentaRepository, TokenIssuer } from '../../../authentication/application/ports.js';
 import { Rol } from '../../../authentication/domain/roles.js';
 import { createAuthenticationMiddleware } from '../../../authentication/infrastructure/http/authenticationMiddleware.js';
+import { createActiveAccountMiddleware } from '../../../authentication/infrastructure/http/activeAccountMiddleware.js';
 import { requireRole } from '../../../authentication/infrastructure/http/roleMiddleware.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from '../../application/detalleAssessment.js';
 import { leerBooleano, leerNumero, leerTexto } from '../../../administration/infrastructure/http/bodyReader.js';
@@ -15,6 +16,7 @@ import type { Clock, EnvioRepository, PresentacionRepository, ResultadoRepositor
 
 export interface PresentacionRoutesDependencies {
   tokenIssuer: TokenIssuer;
+  cuentaRepository?: CuentaRepository;
   presentacionRepository?: PresentacionRepository;
   envioRepository?: EnvioRepository;
   resultadoRepository?: ResultadoRepository;
@@ -30,6 +32,9 @@ export function createPresentacionRoutes(dependencies: PresentacionRoutesDepende
   const casoUso = { presentacionRepository, clock };
   const protecciones = [
     createAuthenticationMiddleware({ tokenIssuer: dependencies.tokenIssuer }),
+    ...(dependencies.cuentaRepository === undefined
+      ? []
+      : [createActiveAccountMiddleware({ cuentaRepository: dependencies.cuentaRepository })]),
     requireRole(Rol.Candidato),
   ];
 

@@ -7,6 +7,7 @@ import { PostgresAsignacionRepository } from './modules/administration/infrastru
 import { PostgresAssessmentRepository } from './modules/administration/infrastructure/postgresAssessmentRepository.js';
 import { PostgresCasoPruebaRepository } from './modules/administration/infrastructure/postgresCasoPruebaRepository.js';
 import { PostgresConsultasRepository } from './modules/administration/infrastructure/postgresConsultasRepository.js';
+import { PostgresResultadosAdministradorRepository } from './modules/administration/infrastructure/postgresResultadosAdministradorRepository.js';
 import { PostgresPreguntaRepository } from './modules/administration/infrastructure/postgresPreguntaRepository.js';
 import { LimitedCodeExecutor } from './modules/grading/application/limitedCodeExecutor.js';
 import { Lenguaje } from './modules/grading/domain/catalogs.js';
@@ -34,8 +35,12 @@ const sandboxOptions: DockerCodeExecutorOptions = {
 function arrancar(): void {
   const configuracion = readServerConfig(process.env);
   const pool = new pg.Pool({ connectionString: configuracion.urlBaseDatos });
+  const usuarioRepository = new PostgresUsuarioRepository(pool);
+  const cierreAutomaticoRepository = new PostgresCierreAutomaticoRepository(pool);
   const app = crearApp({
-    usuarioRepository: new PostgresUsuarioRepository(pool),
+    docsHabilitados: configuracion.docsHabilitados,
+    usuarioRepository,
+    cuentaRepository: usuarioRepository,
     assessmentRepository: new PostgresAssessmentRepository(pool),
     preguntaRepository: new PostgresPreguntaRepository(pool),
     casoPruebaRepository: new PostgresCasoPruebaRepository(pool),
@@ -44,6 +49,8 @@ function arrancar(): void {
     presentacionRepository: new PostgresPresentacionRepository(pool),
     envioRepository: new PostgresEnvioRepository(pool),
     resultadoRepository: new PostgresResultadoRepository(pool),
+    resultadosRepository: new PostgresResultadosAdministradorRepository(pool),
+    cierreAutomaticoRepository,
     executor: new LimitedCodeExecutor(new DockerCodeExecutor(sandboxOptions)),
     passwordHasher: new BcryptPasswordHasher(),
     tokenIssuer: new JwtTokenIssuer({ llave: configuracion.llaveJwt, clock: () => new Date() }),
@@ -51,7 +58,6 @@ function arrancar(): void {
   const servidor = app.listen(configuracion.puerto, () => {
     console.log(`Servidor escuchando en el puerto ${configuracion.puerto}`);
   });
-  const cierreAutomaticoRepository = new PostgresCierreAutomaticoRepository(pool);
   const detenerCierreAutomatico = scheduleAutoClose({
     ejecutar: () => finalizarVencidos({ cierreAutomaticoRepository, clock: () => new Date() }),
     alError: (error) => console.error(error instanceof Error ? error.message : 'Error en el cierre automático.'),

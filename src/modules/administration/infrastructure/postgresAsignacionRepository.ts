@@ -3,6 +3,7 @@ import type { AsignacionCreada, AsignacionRepository } from '../application/port
 import { calcularFaltantes } from '../domain/completitudAssessment.js';
 import {
   AsignacionDuplicada,
+  AssessmentInactivo,
   AssessmentIncompleto,
   AssessmentNoEncontrado,
   CandidatoNoEncontrado,
@@ -18,11 +19,12 @@ export class PostgresAsignacionRepository implements AsignacionRepository {
 
   asignar(idAssessment: string, idsCandidatos: readonly string[]): Promise<AsignacionCreada[]> {
     return inTransaction(this.pool, async (cliente) => {
-      const assessment = await cliente.query<{ cantidad_preguntas: number }>(
-        'SELECT cantidad_preguntas FROM evaluaciones WHERE id_evaluacion = $1 FOR UPDATE',
+      const assessment = await cliente.query<{ cantidad_preguntas: number; activo: boolean }>(
+        'SELECT cantidad_preguntas, activo FROM evaluaciones WHERE id_evaluacion = $1 FOR UPDATE',
         [idAssessment],
       );
       if (assessment.rowCount === 0) throw new AssessmentNoEncontrado();
+      if (!assessment.rows[0]!.activo) throw new AssessmentInactivo();
 
       const candidatos = await cliente.query(
         'SELECT 1 FROM usuarios WHERE id_usuario = ANY($1::uuid[]) AND id_rol = $2',

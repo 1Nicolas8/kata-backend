@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
+import type { CuentaRepository } from './modules/authentication/application/ports.js';
 import type { IniciarSesionDependencies } from './modules/authentication/application/iniciarSesion.js';
 import { createAutenticacionRoutes } from './modules/authentication/infrastructure/http/autenticacionRoutes.js';
 import { createAdministracionRoutes } from './modules/administration/infrastructure/http/administracionRoutes.js';
@@ -8,10 +9,12 @@ import type {
   CasoPruebaRepository,
   AdministradorConsultasRepository,
   PreguntaRepository,
+  ResultadosAdministradorRepository,
 } from './modules/administration/application/ports.js';
 import type { CodeExecutor } from './modules/grading/application/codeExecutor.js';
-import type { Clock, EnvioRepository, PresentacionRepository, ResultadoRepository } from './modules/presentation/application/ports.js';
+import type { CierreAutomaticoRepository, Clock, EnvioRepository, PresentacionRepository, ResultadoRepository } from './modules/presentation/application/ports.js';
 import { createPresentacionRoutes } from './modules/presentation/infrastructure/http/presentacionRoutes.js';
+import { createDocsRoutes } from './docsRoutes.js';
 import { errorHandler } from './modules/authentication/infrastructure/http/errorTranslator.js';
 
 export type AppDependencies = IniciarSesionDependencies & {
@@ -20,11 +23,15 @@ export type AppDependencies = IniciarSesionDependencies & {
   casoPruebaRepository?: CasoPruebaRepository;
   asignacionRepository?: AsignacionRepository;
   consultasRepository?: AdministradorConsultasRepository;
+  cuentaRepository?: CuentaRepository;
   presentacionRepository?: PresentacionRepository;
   envioRepository?: EnvioRepository;
   resultadoRepository?: ResultadoRepository;
+  resultadosRepository?: ResultadosAdministradorRepository;
+  cierreAutomaticoRepository?: CierreAutomaticoRepository;
   executor?: CodeExecutor;
   clock?: Clock;
+  docsHabilitados?: boolean;
 };
 
 export function crearApp(dependencies: AppDependencies): Express {
@@ -43,6 +50,7 @@ export function crearApp(dependencies: AppDependencies): Express {
   app.get('/api/salud', (_req, res) => {
     res.json({ estado: 'ok' });
   });
+  if (dependencies.docsHabilitados !== false) app.use('/api', createDocsRoutes());
   app.use('/api/autenticacion', createAutenticacionRoutes(dependencies));
 
   app.use('/api/administracion', createAdministracionRoutes(dependencies));

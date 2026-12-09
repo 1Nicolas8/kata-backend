@@ -1,15 +1,87 @@
 import type pg from 'pg';
 import { inTransaction } from './transaction.js';
+import { exigirSinEnvios, tieneEnvios } from './consultaEnvios.js';
+import { AssessmentConEnvios, AssessmentNoEncontrado, CantidadPreguntasInferiorARegistradas } from '../domain/errors.js';
 import type {
   AssessmentCompletoCreado,
   AssessmentCreado,
+  DatosAssessmentEditable,
   NuevoAssessment,
   NuevoAssessmentCompleto,
   AssessmentRepository,
 } from '../application/ports.js';
 
+interface FilaAssessment {
+  id_evaluacion: string;
+  nombre: string;
+  descripcion: string;
+  tiempo_limite_min: number;
+  cantidad_preguntas: number;
+  activo: boolean;
+}
+
+const aAssessmentCreado = (fila: FilaAssessment): AssessmentCreado => ({
+  id: fila.id_evaluacion,
+  nombre: fila.nombre,
+  descripcion: fila.descripcion,
+  tiempoLimiteMin: fila.tiempo_limite_min,
+  cantidadPreguntas: fila.cantidad_preguntas,
+  activo: fila.activo,
+});
+
 export class PostgresAssessmentRepository implements AssessmentRepository {
   constructor(private readonly pool: pg.Pool) {}
+
+  actualizar(idAssessment: string, datos: DatosAssessmentEditable): Promise<AssessmentCreado> {
+    return inTransaction(this.pool, async (cliente) => {
+      const actual = await cliente.query<FilaAssessment>(
+        `SELECT id_evaluacion, nombre, descripcion, tiempo_limite_min, cantidad_preguntas, activo
+           FROM evaluaciones WHERE id_evaluacion = $1 FOR UPDATE`,
+        [idAssessment],
+      );
+      const fila = actual.rows[0];
+      if (fila === undefined) throw new AssessmentNoEncontrado();
+
+      const cambiaConfiguracion =
+        fila.tiempo_limite_min !== datos.tiempoLimiteMin || fila.cantidad_preguntas !== datos.cantidadPreguntas;
+      if (cambiaConfiguracion && (await tieneEnvios(cliente, idAssessment))) throw new AssessmentConEnvios('modificar');
+
+      const registradas = await cliente.query<{ total: number }>(
+        'SELECT count(*)::int AS total FROM preguntas WHERE id_evaluacion = $1',
+        [idAssessment],
+      );
+      const total = registradas.rows[0]!.total;
+      if (datos.cantidadPreguntas < total) throw new CantidadPreguntasInferiorARegistradas(datos.cantidadPreguntas, total);
+
+      const { rows } = await cliente.query<FilaAssessment>(
+        `UPDATE evaluaciones SET nombre = $2, descripcion = $3, tiempo_limite_min = $4, cantidad_preguntas = $5
+          WHERE id_evaluacion = $1
+          RETURNING id_evaluacion, nombre, descripcion, tiempo_limite_min, cantidad_preguntas, activo`,
+        [idAssessment, datos.nombre, datos.descripcion, datos.tiempoLimiteMin, datos.cantidadPreguntas],
+      );
+      return aAssessmentCreado(rows[0]!);
+    });
+  }
+
+  eliminar(idAssessment: string): Promise<void> {
+    return inTransaction(this.pool, async (cliente) => {
+      const existe = await cliente.query('SELECT 1 FROM evaluaciones WHERE id_evaluacion = $1 FOR UPDATE', [idAssessment]);
+      if (existe.rowCount === 0) throw new AssessmentNoEncontrado();
+      await exigirSinEnvios(cliente, idAssessment, 'eliminar');
+      // Las preguntas, los casos, los lenguajes y las asignaciones se eliminan por ON DELETE CASCADE.
+      await cliente.query('DELETE FROM evaluaciones WHERE id_evaluacion = $1', [idAssessment]);
+    });
+  }
+
+  async cambiarEstado(idAssessment: string, activo: boolean): Promise<AssessmentCreado> {
+    const { rows } = await this.pool.query<FilaAssessment>(
+      `UPDATE evaluaciones SET activo = $2 WHERE id_evaluacion = $1
+       RETURNING id_evaluacion, nombre, descripcion, tiempo_limite_min, cantidad_preguntas, activo`,
+      [idAssessment, activo],
+    );
+    if (rows[0] === undefined) throw new AssessmentNoEncontrado();
+    return aAssessmentCreado(rows[0]);
+  }
 
   crearCompleto(assessment: NuevoAssessmentCompleto): Promise<AssessmentCompletoCreado> {
     return inTransaction(this.pool, async (cliente) => {

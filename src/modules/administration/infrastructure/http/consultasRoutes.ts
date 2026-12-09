@@ -1,17 +1,35 @@
 import type { RequestHandler, Router } from 'express';
+import type { CuentaRepository } from '../../../authentication/application/ports.js';
+import { cambiarEstadoCandidato } from '../../application/cambiarEstadoCandidato.js';
+import { leerBooleano } from './bodyReader.js';
 import { listarAssessments, listarCandidatos, obtenerDetalleAssessment } from '../../application/consultasAdministrador.js';
 import type { AdministradorConsultasRepository } from '../../application/ports.js';
 
 export function registerConsultasRoutes(
   router: Router,
-  dependencies: { consultasRepository?: AdministradorConsultasRepository },
+  dependencies: { consultasRepository?: AdministradorConsultasRepository; cuentaRepository?: CuentaRepository },
   protecciones: readonly RequestHandler[],
 ): void {
-  const { consultasRepository } = dependencies;
+  const { consultasRepository, cuentaRepository } = dependencies;
+  if (cuentaRepository !== undefined) {
+    router.patch('/candidatos/:idCandidato/estado', ...protecciones, async (req, res, next) => {
+      try {
+        res.json(
+          await cambiarEstadoCandidato(
+            { idCandidato: String(req.params['idCandidato']), activo: leerBooleano(req.body, 'activo') },
+            { cuentaRepository },
+          ),
+        );
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   if (consultasRepository === undefined) return;
-  router.get('/candidatos', ...protecciones, async (_req, res, next) => {
+  router.get('/candidatos', ...protecciones, async (req, res, next) => {
     try {
-      res.json({ candidatos: await listarCandidatos({ consultasRepository }) });
+      const busqueda = typeof req.query['busqueda'] === 'string' ? req.query['busqueda'] : undefined;
+      res.json({ candidatos: await listarCandidatos({ busqueda }, { consultasRepository }) });
     } catch (error) {
       next(error);
     }
