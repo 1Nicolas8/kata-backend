@@ -50,7 +50,7 @@ jobs:
       - name: Build the sandbox images
         run: |
           for lenguaje in java javascript python; do
-            docker build -t "kata-sandbox-${lenguaje}:1" "images/"
+            docker build -t "kata-sandbox-${lenguaje}:1" "images/${lenguaje}"
           done
       - name: Unit and integration tests with coverage
         run: npm run test:coverage:full
