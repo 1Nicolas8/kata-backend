@@ -8,6 +8,8 @@ import type {
   RepositorioCasosPrueba,
   RepositorioPreguntas,
 } from './modulos/administracion/aplicacion/puertos.js';
+import type { Reloj, RepositorioPresentacion } from './modulos/presentacion/aplicacion/puertos.js';
+import { crearRutasPresentacion } from './modulos/presentacion/infraestructura/http/rutasPresentacion.js';
 import { manejadorErrores } from './modulos/autenticacion/infraestructura/http/traductorErrores.js';
 
 export type DependenciasApp = DependenciasInicioSesion & {
@@ -15,6 +17,8 @@ export type DependenciasApp = DependenciasInicioSesion & {
   repositorioPreguntas?: RepositorioPreguntas;
   repositorioCasosPrueba?: RepositorioCasosPrueba;
   repositorioAsignaciones?: RepositorioAsignaciones;
+  repositorioPresentacion?: RepositorioPresentacion;
+  reloj?: Reloj;
 };
 
 export function crearApp(dependencias: DependenciasApp): Express {
@@ -36,6 +40,8 @@ export function crearApp(dependencias: DependenciasApp): Express {
   app.use('/api/autenticacion', crearRutasAutenticacion(dependencias));
 
   app.use('/api/administracion', crearRutasAdministracion(dependencias));
+
+  app.use('/api/presentacion', crearRutasPresentacion(dependencias));
 
   app.use((_req, res) => {
     res.status(404).json({ codigo: 'RUTA_NO_ENCONTRADA', mensaje: 'La ruta solicitada no existe.' });

@@ -13,6 +13,12 @@ import {
   ValoresNumericosInvalidos,
 } from '../../../administracion/dominio/errores.js';
 import {
+  AsignacionNoEncontrada,
+  AssessmentFinalizado,
+  AssessmentNoIniciado,
+  TiempoAgotado,
+} from '../../../presentacion/dominio/errores.js';
+import {
   AccesoDenegado,
   CamposObligatorios,
   ClaveInvalida,
@@ -64,6 +70,10 @@ export function traducirError(error: unknown): RespuestaError {
     };
   }
   if (error instanceof LimitePreguntasAlcanzado) return respuesta(409, 'LIMITE_PREGUNTAS_ALCANZADO', error);
+  if (error instanceof AsignacionNoEncontrada) return respuesta(404, 'ASIGNACION_NO_ENCONTRADA', error);
+  if (error instanceof AssessmentFinalizado) return respuesta(409, 'ASSESSMENT_FINALIZADO', error);
+  if (error instanceof AssessmentNoIniciado) return respuesta(409, 'ASSESSMENT_NO_INICIADO', error);
+  if (error instanceof TiempoAgotado) return respuesta(409, 'TIEMPO_AGOTADO', error);
   if (error instanceof CredencialesInvalidas) return respuesta(401, 'CREDENCIALES_INVALIDAS', error);
   if (error instanceof SesionExpirada) return respuesta(401, 'SESION_EXPIRADA', error);
   if (error instanceof TokenInvalido) return respuesta(401, 'TOKEN_INVALIDO', error);
