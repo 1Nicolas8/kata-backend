@@ -20,6 +20,7 @@ function preparar() {
   const assessmentRepository: AssessmentRepository = {
     crear: vi.fn(),
     crearCompleto: vi.fn(),
+    actualizarCompleto: vi.fn(),
     actualizar: vi.fn(),
     eliminar,
     cambiarEstado,

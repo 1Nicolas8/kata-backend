@@ -27,6 +27,7 @@ async function levantar() {
   const completos: NuevoAssessmentCompleto[] = [];
   const assessmentRepository: AssessmentRepository = {
     actualizar: noSeUsa,
+    actualizarCompleto: noSeUsa,
     eliminar: noSeUsa,
     cambiarEstado: noSeUsa,
     crear: async (nuevo) => {

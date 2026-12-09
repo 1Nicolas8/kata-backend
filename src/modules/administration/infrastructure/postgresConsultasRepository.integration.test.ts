@@ -193,10 +193,10 @@ describe('HU-R1-006 · Casos mínimos por pregunta: detalle en PostgreSQL', () =
     expect(detalle!.preguntas.map((p) => p.id)).toEqual([p1.id, p2.id]);
     expect(detalle!.preguntas[0]).toMatchObject({ orden: 1, titulo: 'Suma', descripcion: 'd1', puntaje: 10 });
     expect(detalle!.preguntas[0]!.lenguajes).toEqual([
-      { id: 1, plantillaCodigo: null },
-      { id: 3, plantillaCodigo: 'print(1)\n' },
+      { id: 1, nombre: 'Java', plantillaCodigo: null },
+      { id: 3, nombre: 'Python', plantillaCodigo: 'print(1)\n' },
     ]);
-    expect(detalle!.preguntas[1]!.lenguajes).toEqual([{ id: 2, plantillaCodigo: '' }]);
+    expect(detalle!.preguntas[1]!.lenguajes).toEqual([{ id: 2, nombre: 'JavaScript (Node.js)', plantillaCodigo: '' }]);
     expect(detalle!.preguntas[0]!.casos[1]).toEqual({ id: oculto.id, orden: 2, entrada: '5 5', salidaEsperada: '10', esOculto: true });
     expect(detalle!.preguntas[1]!.casos).toHaveLength(2);
     expect(JSON.stringify(detalle).toLowerCase()).not.toContain('hash');

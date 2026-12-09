@@ -129,8 +129,8 @@ describe('HU-R1-004 · Creación completa del assessment en PostgreSQL', () => {
       [creado.preguntas[1]!.id, 2, 'Resta'],
     ]);
     expect(detalle.preguntas[0]!.lenguajes).toEqual([
-      { id: 1, plantillaCodigo: plantilla },
-      { id: 3, plantillaCodigo: null },
+      { id: 1, nombre: 'Java', plantillaCodigo: plantilla },
+      { id: 3, nombre: 'Python', plantillaCodigo: null },
     ]);
     expect(detalle.preguntas[0]!.casos.map((c) => [c.orden, c.entrada, c.esOculto])).toEqual([
       [1, '1 2', false],

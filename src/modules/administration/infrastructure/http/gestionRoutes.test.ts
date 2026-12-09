@@ -41,6 +41,7 @@ async function levantar() {
   const assessmentRepository = {
     crear: vi.fn(),
     crearCompleto: vi.fn(),
+    actualizarCompleto: vi.fn(),
     actualizar: vi.fn(async (id: string, datos: DatosAssessmentEditable) => ({ id, ...datos, activo: true })),
     eliminar: vi.fn(async () => undefined),
     cambiarEstado: vi.fn(async (id: string, activo: boolean) => ({

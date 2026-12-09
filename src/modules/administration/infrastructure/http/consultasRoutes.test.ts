@@ -32,7 +32,7 @@ const detalle: AssessmentDetalleBase = {
       titulo: 'Suma',
       descripcion: 'x',
       puntaje: 10,
-      lenguajes: [{ id: 1, plantillaCodigo: 'class Main {}' }, { id: 3, plantillaCodigo: null }],
+      lenguajes: [{ id: 1, nombre: 'Java', plantillaCodigo: 'class Main {}' }, { id: 3, nombre: 'Python', plantillaCodigo: null }],
       casos: [
         { id: 'c-1', orden: 1, entrada: '1 2', salidaEsperada: '3', esOculto: false },
         { id: 'c-2', orden: 2, entrada: '5 5', salidaEsperada: '10', esOculto: true },
@@ -161,8 +161,8 @@ describe('HU-R1-005 · Plantilla de código por lenguaje (HTTP)', () => {
     const respuesta = await consultar(`${base}/api/administracion/assessments/${idAssessment}`, await tokenDe(Rol.Administrador));
     const cuerpo = await respuesta.json();
     expect(cuerpo.preguntas[0].lenguajes).toEqual([
-      { id: 1, plantillaCodigo: 'class Main {}' },
-      { id: 3, plantillaCodigo: null },
+      { id: 1, nombre: 'Java', plantillaCodigo: 'class Main {}' },
+      { id: 3, nombre: 'Python', plantillaCodigo: null },
     ]);
   });
 });
