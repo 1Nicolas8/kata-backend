@@ -8,6 +8,7 @@ const base: Omit<AsignacionCandidato, 'id' | 'idEstado' | 'fechaInicio'> = {
   descripcion: 'Prueba de algoritmos',
   tiempoLimiteMin: 30,
   cantidadPreguntas: 3,
+  fechaFin: null,
 };
 
 function repositorio(porCandidato: Record<string, AsignacionCandidato[]>, consultados: string[] = []): RepositorioPresentacion {

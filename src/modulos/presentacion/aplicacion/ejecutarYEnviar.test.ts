@@ -11,6 +11,7 @@ import {
   CodigoVacio,
   LenguajeNoPermitidoEnPregunta,
   PreguntaNoEncontradaEnAsignacion,
+  PreguntaSinCasos,
   TiempoAgotado,
 } from '../dominio/errores.js';
 import { ejecutarCodigo, MAXIMO_CARACTERES_CODIGO, type SolicitudCodigo } from './ejecutarCodigo.js';
@@ -54,7 +55,7 @@ function entorno(
     listarAsignaciones: async () => [],
     buscarAsignacion: async (id, candidato) =>
       candidato === propietario
-        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1 }
+        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1, fechaFin: null }
         : null,
     listarPreguntas: async () => preguntasListadas,
     iniciar: async () => undefined,
@@ -317,5 +318,32 @@ describe('HU-R1-012 · Validaciones previas al envío', () => {
     await expect(enviarRespuesta(solicitud(), vencido.dependencias)).rejects.toBeInstanceOf(TiempoAgotado);
     expect(base.llamadas.concat(vencido.llamadas)).toEqual([]);
     expect(base.registrados.concat(vencido.registrados)).toEqual([]);
+  });
+});
+
+describe('Pregunta sin casos de prueba', () => {
+  const sinCasos: PreguntaEjecutable = { ...pregunta, casos: [] };
+  const soloOcultos: PreguntaEjecutable = { ...pregunta, casos: [pregunta.casos[1]!] };
+
+  it('ejecutar una pregunta sin casos lanza PreguntaSinCasos sin invocar al ejecutor', async () => {
+    const { dependencias, llamadas } = entorno({ pregunta: sinCasos });
+    await expect(ejecutarCodigo(solicitud(), dependencias)).rejects.toBeInstanceOf(PreguntaSinCasos);
+    expect(llamadas).toEqual([]);
+  });
+  it('ejecutar una pregunta sin casos visibles lanza PreguntaSinCasos sin invocar al ejecutor', async () => {
+    const { dependencias, llamadas } = entorno({ pregunta: soloOcultos });
+    await expect(ejecutarCodigo(solicitud(), dependencias)).rejects.toBeInstanceOf(PreguntaSinCasos);
+    expect(llamadas).toEqual([]);
+  });
+  it('enviar una pregunta sin casos lanza PreguntaSinCasos sin ejecutar ni registrar', async () => {
+    const { dependencias, llamadas, registrados } = entorno({ pregunta: sinCasos });
+    await expect(enviarRespuesta(solicitud(), dependencias)).rejects.toBeInstanceOf(PreguntaSinCasos);
+    expect(llamadas).toEqual([]);
+    expect(registrados).toEqual([]);
+  });
+  it('enviar una pregunta con solo casos ocultos sí se califica', async () => {
+    const { dependencias, registrados } = entorno({ pregunta: soloOcultos });
+    await enviarRespuesta(solicitud(), dependencias);
+    expect(registrados).toHaveLength(1);
   });
 });

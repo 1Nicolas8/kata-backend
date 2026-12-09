@@ -20,8 +20,10 @@ import {
 import {
   CodigoDemasiadoLargo,
   CodigoVacio,
+  ConfirmacionRequerida,
   LenguajeNoPermitidoEnPregunta,
   PreguntaNoEncontradaEnAsignacion,
+  PreguntaSinCasos,
 } from '../../../presentacion/dominio/errores.js';
 import { traducirError } from './traductorErrores.js';
 
@@ -45,6 +47,8 @@ describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
     [new LenguajeNoPermitidoEnPregunta(), 400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA'],
     [new CodigoVacio(), 400, 'CODIGO_VACIO'],
     [new CodigoDemasiadoLargo(100000), 413, 'CODIGO_DEMASIADO_LARGO'],
+    [new PreguntaSinCasos(), 409, 'PREGUNTA_SIN_CASOS'],
+    [new ConfirmacionRequerida(2), 409, 'CONFIRMACION_REQUERIDA'],
   ])('%o se traduce a %i %s', (error, estado, codigo) => {
     const respuesta = traducirError(error);
     expect(respuesta.estado).toBe(estado);
@@ -54,6 +58,10 @@ describe('HU-R1-001 · Traducción de errores del dominio (HTTP)', () => {
 
   it('CamposObligatorios incluye los campos', () => {
     expect(traducirError(new CamposObligatorios(['correo', 'clave'])).cuerpo.campos).toEqual(['correo', 'clave']);
+  });
+
+  it('ConfirmacionRequerida incluye cuántas preguntas faltan por responder', () => {
+    expect(traducirError(new ConfirmacionRequerida(2)).cuerpo.preguntasSinResponder).toBe(2);
   });
 
   it('un error desconocido da 500 con mensaje genérico', () => {

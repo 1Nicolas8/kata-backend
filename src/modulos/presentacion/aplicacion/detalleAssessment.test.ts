@@ -33,7 +33,7 @@ function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propie
       llamadas.push(`buscar:${id}:${candidato}`);
       if (id !== idAsignacion || candidato !== propietario) return null;
       const asignacion: AsignacionCandidato = {
-        id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 2,
+        id, ...estado, nombre: 'Algoritmos', descripcion: 'Desc', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null,
       };
       return asignacion;
     },

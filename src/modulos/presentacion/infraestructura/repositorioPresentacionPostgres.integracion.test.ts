@@ -109,7 +109,7 @@ describe('HU-R1-008 · Persistencia del listado en PostgreSQL', () => {
     const e = await escenario();
     const lista = await repositorio.listarAsignaciones(e.idCandidato);
     expect(lista).toEqual([
-      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2 },
+      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null },
     ]);
   });
 

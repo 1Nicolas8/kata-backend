@@ -29,4 +29,10 @@ describe('Apagado ordenado del servidor', () => {
     await expect(apagarOrdenadamente({ servidor, pool })).rejects.toThrow('fallo');
     expect(eventos).toEqual(['servidor.close', 'pool.end']);
   });
+
+  it('detiene el cierre automático antes de cerrar el servidor y el pool', async () => {
+    const { eventos, servidor, pool } = dobles();
+    await apagarOrdenadamente({ servidor, pool, detenerCierreAutomatico: () => eventos.push('cierre.detener') });
+    expect(eventos).toEqual(['cierre.detener', 'servidor.close', 'pool.end']);
+  });
 });

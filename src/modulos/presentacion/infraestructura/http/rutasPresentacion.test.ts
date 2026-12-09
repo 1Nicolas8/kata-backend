@@ -28,9 +28,12 @@ afterEach(async () => {
 });
 
 /** La asignación pertenece a candidatoA. */
-async function levantar(opciones: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion } = {}) {
-  const { idEstado = 2, segundos = 600, falla, resultado } = opciones;
-  const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio };
+async function levantar(
+  opciones: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion; respondida?: boolean; sinCasos?: boolean } = {},
+) {
+  const { idEstado = 2, segundos = 600, falla, resultado, respondida = false, sinCasos = false } = opciones;
+  const finalizaciones: Date[] = [];
+  const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin: (idEstado === 3 ? inicio : null) as Date | null };
   const consultasListado: string[] = [];
   const repositorioPresentacion: RepositorioPresentacion = {
     listarAsignaciones: async (idCandidato) => {
@@ -48,7 +51,7 @@ async function levantar(opciones: { idEstado?: number; segundos?: number; falla?
     },
     listarPreguntas: async () => [
       {
-        id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'x', puntaje: 10, respondida: false, puntajeObtenido: 0,
+        id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'x', puntaje: 10, respondida, puntajeObtenido: respondida ? 7 : 0,
         casos: [
           { entrada: '1 2', salidaEsperada: '3', esOculto: false },
           { entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
@@ -61,8 +64,12 @@ async function levantar(opciones: { idEstado?: number; segundos?: number; falla?
         estado.fechaInicio = ahora;
       }
     },
-    finalizar: async () => {
-      estado.idEstado = 3;
+    finalizar: async (_id, _c, fechaFin) => {
+      finalizaciones.push(fechaFin);
+      if (estado.idEstado === 2) {
+        estado.idEstado = 3;
+        estado.fechaFin = fechaFin;
+      }
     },
   };
   const idPregunta = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
@@ -70,10 +77,12 @@ async function levantar(opciones: { idEstado?: number; segundos?: number; falla?
     id: idPregunta,
     puntaje: 10,
     lenguajesPermitidos: [2, 3],
-    casos: [
-      { id: 'c1', entrada: '1 2', salidaEsperada: '3', esOculto: false },
-      { id: 'c2', entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
-    ],
+    casos: sinCasos
+      ? []
+      : [
+          { id: 'c1', entrada: '1 2', salidaEsperada: '3', esOculto: false },
+          { id: 'c2', entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
+        ],
   };
   const registrados: EnvioARegistrar[] = [];
   const ejecuciones: EnvioEjecutable[] = [];
@@ -98,7 +107,7 @@ async function levantar(opciones: { idEstado?: number; segundos?: number; falla?
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
   servidores.push(servidor);
-  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasListado, registrados, ejecuciones, idPregunta };
+  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasListado, registrados, ejecuciones, idPregunta, finalizaciones };
 }
 
 const tokenDe = (rol: IdRol, sub = candidatoA) => emisor.emitir({ sub, rol });
@@ -361,6 +370,81 @@ describe('HU-R1-012 · Enviar respuesta (HTTP)', () => {
     const largo = await publicar(rutaAccion(base, 'enviar', idPregunta), { idLenguaje: 3, codigo: 'a'.repeat(100_001) }, token);
     expect(largo.status).toBe(413);
     expect((await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo)).status).toBe(401);
+    expect(registrados).toEqual([]);
+  });
+});
+
+describe('HU-R1-014 · Finalización manual (HTTP)', () => {
+  it('responde 200 con el estado Finalizada y la hora de finalización', async () => {
+    const { base, finalizaciones } = await levantar({ respondida: true });
+    const respuesta = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({
+      estado: 'Finalizada', fechaFin: '2030-01-01T10:10:00.000Z', preguntasSinResponder: 0, puntajeAcumulado: 7,
+    });
+    expect(finalizaciones).toEqual([new Date('2030-01-01T10:10:00.000Z')]);
+  });
+  it('finalizar dos veces no falla y conserva la fecha fin', async () => {
+    const { base } = await levantar({ respondida: true });
+    const token = await tokenDe(Rol.Candidato);
+    const primera = await (await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, token)).json();
+    const segunda = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, token);
+    expect(segunda.status).toBe(200);
+    expect(await segunda.json()).toEqual(primera);
+  });
+  it('responde 404 con una asignación ajena, 400 con un UUID inválido, 401 sin token y 403 a un administrador', async () => {
+    const { base } = await levantar();
+    const ajena = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, await tokenDe(Rol.Candidato, candidatoB));
+    expect(ajena.status).toBe(404);
+    const invalido = await publicar(`${base}/asignaciones/no-es-uuid/finalizar`, {}, await tokenDe(Rol.Candidato));
+    expect([invalido.status, await codigoDe(invalido)]).toEqual([400, 'IDENTIFICADOR_INVALIDO']);
+    expect((await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {})).status).toBe(401);
+    expect((await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, await tokenDe(Rol.Administrador))).status).toBe(403);
+  });
+  it('responde 409 ASSESSMENT_NO_INICIADO con un assessment Pendiente', async () => {
+    const { base } = await levantar({ idEstado: 1 });
+    const respuesta = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, await tokenDe(Rol.Candidato));
+    expect([respuesta.status, await codigoDe(respuesta)]).toEqual([409, 'ASSESSMENT_NO_INICIADO']);
+  });
+});
+
+describe('HU-R1-014 · Preguntas sin responder (HTTP)', () => {
+  it('sin confirmación responde 409 CONFIRMACION_REQUERIDA con cuántas faltan y no finaliza', async () => {
+    const { base, finalizaciones } = await levantar();
+    const respuesta = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, {}, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(409);
+    expect(await respuesta.json()).toMatchObject({ codigo: 'CONFIRMACION_REQUERIDA', preguntasSinResponder: 1 });
+    expect(finalizaciones).toEqual([]);
+  });
+  it('con confirmar=true finaliza y las preguntas sin responder quedan en cero', async () => {
+    const { base } = await levantar();
+    const respuesta = await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, { confirmar: true }, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toMatchObject({ estado: 'Finalizada', preguntasSinResponder: 1, puntajeAcumulado: 0 });
+  });
+});
+
+describe('HU-R1-014 · Assessment no modificable (HTTP)', () => {
+  it('tras finalizar, ejecutar y enviar responden 409 ASSESSMENT_FINALIZADO', async () => {
+    const { base, idPregunta } = await levantar();
+    const token = await tokenDe(Rol.Candidato);
+    await publicar(`${base}/asignaciones/${idAsignacion}/finalizar`, { confirmar: true }, token);
+    const ejecutar = await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, token);
+    const enviar = await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo, token);
+    expect([ejecutar.status, await codigoDe(ejecutar)]).toEqual([409, 'ASSESSMENT_FINALIZADO']);
+    expect([enviar.status, await codigoDe(enviar)]).toEqual([409, 'ASSESSMENT_FINALIZADO']);
+  });
+});
+
+describe('Pregunta sin casos de prueba (HTTP)', () => {
+  it('ejecutar y enviar responden 409 PREGUNTA_SIN_CASOS, sin ejecutar ni registrar', async () => {
+    const { base, idPregunta, ejecuciones, registrados } = await levantar({ sinCasos: true });
+    const token = await tokenDe(Rol.Candidato);
+    const ejecutar = await publicar(rutaAccion(base, 'ejecutar', idPregunta), cuerpoCodigo, token);
+    const enviar = await publicar(rutaAccion(base, 'enviar', idPregunta), cuerpoCodigo, token);
+    expect([ejecutar.status, await codigoDe(ejecutar)]).toEqual([409, 'PREGUNTA_SIN_CASOS']);
+    expect([enviar.status, await codigoDe(enviar)]).toEqual([409, 'PREGUNTA_SIN_CASOS']);
+    expect(ejecuciones).toEqual([]);
     expect(registrados).toEqual([]);
   });
 });

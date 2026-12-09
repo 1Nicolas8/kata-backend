@@ -14,7 +14,7 @@ function entorno(idEstado: number, propietario = idCandidato) {
     listarAsignaciones: async () => [],
     buscarAsignacion: async (id, candidato): Promise<AsignacionCandidato | null> =>
       candidato === propietario
-        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1 }
+        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1, fechaFin: null }
         : null,
     listarPreguntas: async () => [],
     iniciar: async () => undefined,
