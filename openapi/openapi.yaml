@@ -952,6 +952,7 @@ paths:
                         salidaEsperada: "5"
                         salidaObtenida: "5"
                         exitoso: true
+                    tiempoRestanteSegundos: 1200
         "400":
           description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, CODIGO_VACIO, LENGUAJE_NO_PERMITIDO_EN_PREGUNTA."
           content:
@@ -1078,6 +1079,7 @@ paths:
                       total: 1
                       exitosos: 1
                     puntajeAcumulado: 10
+                    tiempoRestanteSegundos: 1200
         "400":
           description: "Solicitud inválida. Códigos posibles: IDENTIFICADOR_INVALIDO, CAMPOS_OBLIGATORIOS, CODIGO_VACIO, LENGUAJE_NO_PERMITIDO_EN_PREGUNTA."
           content:
@@ -1225,7 +1227,7 @@ paths:
         - Presentación
       x-rol: Candidato
       summary: Consultar los resultados de un assessment finalizado
-      description: Solo disponible cuando el assessment está Finalizada. Cada pregunta se evalúa con su último envío; las no respondidas cuentan con puntaje cero y como incorrectas. Solo se exponen conteos de casos, nunca su contenido.
+      description: Disponible cuando el assessment está Finalizada. Si sigue En curso pero su tiempo ya venció y el cierre automático aún no lo procesó, se finaliza por tiempo en esta misma consulta (con fecha de fin igual al inicio más el límite) y se devuelven los resultados; si está En curso con tiempo vigente o Pendiente responde 409 ASSESSMENT_NO_FINALIZADO. Cada pregunta se evalúa con su último envío; las no respondidas cuentan con puntaje cero y como incorrectas. Solo se exponen conteos de casos, nunca su contenido.
       security:
         - bearerAuth: []
       parameters:
@@ -1983,7 +1985,12 @@ components:
         - compilacionExitosa
         - estado
         - casos
+        - tiempoRestanteSegundos
       properties:
+        tiempoRestanteSegundos:
+          type: integer
+          minimum: 0
+          description: Segundos que quedan del assessment al terminar la ejecución, calculados en el servidor con el mismo cálculo que el detalle; permite resincronizar el cronómetro sin otra consulta.
         compilacionExitosa:
           type: boolean
         estado:
@@ -2038,7 +2045,12 @@ components:
         - casosVisibles
         - casosOcultos
         - puntajeAcumulado
+        - tiempoRestanteSegundos
       properties:
+        tiempoRestanteSegundos:
+          type: integer
+          minimum: 0
+          description: Segundos que quedan del assessment al terminar el envío, calculados en el servidor con el mismo cálculo que el detalle; permite resincronizar el cronómetro sin otra consulta.
         idEnvio:
           type: string
           format: uuid

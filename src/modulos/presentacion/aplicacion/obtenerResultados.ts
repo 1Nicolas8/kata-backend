@@ -2,9 +2,9 @@ import { IdentificadorInvalido } from '../../administracion/dominio/errores.js';
 import { esUuid } from '../../administracion/dominio/identificador.js';
 import { AsignacionNoEncontrada, AssessmentNoFinalizado } from '../dominio/errores.js';
 import { EstadoAsignacion } from '../dominio/estadoAsignacion.js';
-import { fechaLimite } from '../dominio/tiempo.js';
-import type { RepositorioPresentacion, RepositorioResultados } from './puertos.js';
-import type { SolicitudAsignacionPropia } from './detalleAssessment.js';
+import { calcularTiempoRestanteSegundos, fechaLimite } from '../dominio/tiempo.js';
+import type { Reloj, RepositorioPresentacion, RepositorioResultados } from './puertos.js';
+import { finalizarPorTiempo, type SolicitudAsignacionPropia } from './detalleAssessment.js';
 
 export interface DetalleResultadoPregunta {
   id: string;
@@ -36,6 +36,7 @@ export interface ResultadosAssessment {
 export interface DependenciasResultados {
   repositorioPresentacion: RepositorioPresentacion;
   repositorioResultados: RepositorioResultados;
+  reloj: Reloj;
 }
 
 const redondear = (valor: number): number => Math.round(valor * 100) / 100;
@@ -49,9 +50,22 @@ export async function obtenerResultados(
   dependencias: DependenciasResultados,
 ): Promise<ResultadosAssessment> {
   if (!esUuid(solicitud.idAsignacion)) throw new IdentificadorInvalido('idAsignacion');
-  const { repositorioPresentacion, repositorioResultados } = dependencias;
-  const asignacion = await repositorioPresentacion.buscarAsignacion(solicitud.idAsignacion, solicitud.idCandidato);
+  const { repositorioPresentacion, repositorioResultados, reloj } = dependencias;
+  let asignacion = await repositorioPresentacion.buscarAsignacion(solicitud.idAsignacion, solicitud.idCandidato);
   if (asignacion === null) throw new AsignacionNoEncontrada();
+  // Finalización perezosa: si venció y el cierre automático aún no la procesó, se finaliza con fecha fin igual al límite.
+  if (
+    asignacion.idEstado === EstadoAsignacion.EnCurso &&
+    asignacion.fechaInicio !== null &&
+    calcularTiempoRestanteSegundos(asignacion.fechaInicio, asignacion.tiempoLimiteMin, reloj()) === 0
+  ) {
+    await finalizarPorTiempo(asignacion, asignacion.fechaInicio, solicitud.idCandidato, repositorioPresentacion);
+    asignacion = {
+      ...asignacion,
+      idEstado: EstadoAsignacion.Finalizada,
+      fechaFin: fechaLimite(asignacion.fechaInicio, asignacion.tiempoLimiteMin),
+    };
+  }
   if (asignacion.idEstado !== EstadoAsignacion.Finalizada || asignacion.fechaInicio === null) throw new AssessmentNoFinalizado();
 
   const filas = await repositorioResultados.listarResultadosPreguntas(solicitud.idAsignacion, solicitud.idCandidato);

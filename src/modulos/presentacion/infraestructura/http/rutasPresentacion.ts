@@ -81,7 +81,7 @@ export function crearRutasPresentacion(dependencias: DependenciasRutasPresentaci
         res.json(
           await obtenerResultados(
             { idAsignacion: String(req.params['idAsignacion']), idCandidato: req.sesion!.sub },
-            { repositorioPresentacion, repositorioResultados },
+            { repositorioPresentacion, repositorioResultados, reloj },
           ),
         );
       } catch (error) {

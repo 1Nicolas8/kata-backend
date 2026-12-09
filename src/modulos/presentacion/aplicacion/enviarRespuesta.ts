@@ -1,6 +1,7 @@
 import { calificarEnvio } from '../../calificacion/aplicacion/calificarEnvio.js';
 import { EstadoEnvio, nombresEstadoEnvio } from '../../calificacion/dominio/catalogos.js';
 import { type CasoVisibleCandidato, type DependenciasCodigo, type SolicitudCodigo, validarAccionDeCodigo } from './ejecutarCodigo.js';
+import { calcularTiempoRestanteSegundos } from '../dominio/tiempo.js';
 import { PreguntaSinCasos } from '../dominio/errores.js';
 import type { ResultadoCasoARegistrar } from './puertos.js';
 
@@ -17,6 +18,7 @@ export interface ResultadoEnvioCandidato {
   casosVisibles: CasoVisibleCandidato[];
   casosOcultos: { total: number; exitosos: number };
   puntajeAcumulado: number;
+  tiempoRestanteSegundos: number;
 }
 
 /** Califica contra todos los casos, registra el envío (siempre uno nuevo, RN-003/RN-011) y informa lo que el candidato puede ver. */
@@ -24,7 +26,7 @@ export async function enviarRespuesta(
   solicitud: SolicitudCodigo,
   dependencias: DependenciasCodigo,
 ): Promise<ResultadoEnvioCandidato> {
-  const { pregunta, idLenguaje, codigo } = await validarAccionDeCodigo(solicitud, dependencias);
+  const { pregunta, idLenguaje, codigo, fechaInicio, tiempoLimiteMin } = await validarAccionDeCodigo(solicitud, dependencias);
   if (pregunta.casos.length === 0) throw new PreguntaSinCasos();
   const resultado = await calificarEnvio(
     { codigo, lenguaje: idLenguaje, casosPrueba: [...pregunta.casos], puntajePregunta: pregunta.puntaje },
@@ -66,5 +68,6 @@ export async function enviarRespuesta(
     casosVisibles: resultado.casosVisibles,
     casosOcultos: resultado.casosOcultos,
     puntajeAcumulado: preguntas.reduce((suma, p) => suma + p.puntajeObtenido, 0),
+    tiempoRestanteSegundos: calcularTiempoRestanteSegundos(fechaInicio, tiempoLimiteMin, dependencias.reloj()),
   };
 }

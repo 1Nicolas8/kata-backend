@@ -12,6 +12,7 @@ import {
   PreguntaSinCasos,
 } from '../dominio/errores.js';
 import type { PreguntaEjecutable, Reloj, RepositorioEnvios, RepositorioPresentacion } from './puertos.js';
+import { calcularTiempoRestanteSegundos } from '../dominio/tiempo.js';
 import { validarAccionEnTiempo } from './validarAccionEnTiempo.js';
 
 export const MAXIMO_CARACTERES_CODIGO = 100_000;
@@ -44,9 +45,12 @@ export interface ResultadoEjecucionCandidato {
   estado: string;
   mensajeError?: string;
   casos: CasoVisibleCandidato[];
+  tiempoRestanteSegundos: number;
 }
 
 export interface AccionValidada {
+  fechaInicio: Date;
+  tiempoLimiteMin: number;
   pregunta: PreguntaEjecutable;
   idLenguaje: IdLenguaje;
   codigo: string;
@@ -64,7 +68,7 @@ export async function validarAccionDeCodigo(solicitud: SolicitudCodigo, dependen
   if (codigo.trim() === '') throw new CodigoVacio();
   if (codigo.length > MAXIMO_CARACTERES_CODIGO) throw new CodigoDemasiadoLargo(MAXIMO_CARACTERES_CODIGO);
 
-  await validarAccionEnTiempo(
+  const { fechaInicio, tiempoLimiteMin } = await validarAccionEnTiempo(
     { idAsignacion: solicitud.idAsignacion, idCandidato: solicitud.idCandidato },
     { repositorioPresentacion: dependencias.repositorioPresentacion, reloj: dependencias.reloj },
   );
@@ -75,7 +79,7 @@ export async function validarAccionDeCodigo(solicitud: SolicitudCodigo, dependen
   );
   if (pregunta === null) throw new PreguntaNoEncontradaEnAsignacion();
   if (!pregunta.lenguajesPermitidos.includes(idLenguaje)) throw new LenguajeNoPermitidoEnPregunta();
-  return { pregunta, idLenguaje: idLenguaje as IdLenguaje, codigo };
+  return { pregunta, idLenguaje: idLenguaje as IdLenguaje, codigo, fechaInicio, tiempoLimiteMin };
 }
 
 /** Ejecuta el código contra los casos visibles de la pregunta; no persiste ni afecta el puntaje. */
@@ -83,7 +87,8 @@ export async function ejecutarCodigo(
   solicitud: SolicitudCodigo,
   dependencias: DependenciasCodigo,
 ): Promise<ResultadoEjecucionCandidato> {
-  const { pregunta, idLenguaje, codigo } = await validarAccionDeCodigo(solicitud, dependencias);
+  const { pregunta, idLenguaje, codigo, fechaInicio, tiempoLimiteMin } = await validarAccionDeCodigo(solicitud, dependencias);
+  const tiempoRestante = () => calcularTiempoRestanteSegundos(fechaInicio, tiempoLimiteMin, dependencias.reloj());
   const casosVisibles = pregunta.casos.filter((c) => !c.esOculto);
   if (casosVisibles.length === 0) throw new PreguntaSinCasos();
   const resultado = await calificarEnvio(
@@ -101,7 +106,8 @@ export async function ejecutarCodigo(
       estado: nombresEstadoEnvio[resultado.estadoEnvio],
       ...(resultado.mensajeError === undefined ? {} : { mensajeError: resultado.mensajeError }),
       casos: [],
+      tiempoRestanteSegundos: tiempoRestante(),
     };
   }
-  return { compilacionExitosa: true, estado: nombresEstadoEnvio[resultado.estadoEnvio], casos: resultado.casosVisibles };
+  return { compilacionExitosa: true, estado: nombresEstadoEnvio[resultado.estadoEnvio], casos: resultado.casosVisibles, tiempoRestanteSegundos: tiempoRestante() };
 }
