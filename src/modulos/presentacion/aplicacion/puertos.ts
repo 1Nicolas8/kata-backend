@@ -2,6 +2,7 @@ export interface AsignacionCandidato {
   id: string;
   idEstado: number;
   fechaInicio: Date | null;
+  fechaFin: Date | null;
   nombre: string;
   descripcion: string;
   tiempoLimiteMin: number;
@@ -77,4 +78,12 @@ export interface RepositorioEnvios {
   buscarPreguntaEjecutable(idAsignacion: string, idCandidato: string, idPregunta: string): Promise<PreguntaEjecutable | null>;
   /** Inserta el envío y sus resultados por caso en una sola transacción y devuelve el id del envío. */
   registrarEnvio(envio: EnvioARegistrar): Promise<string>;
+}
+
+export interface RepositorioCierreAutomatico {
+  /**
+   * Cierra con una sola sentencia idempotente las asignaciones En curso cuyo tiempo venció; la fecha fin es la hora
+   * real de vencimiento. Devuelve cuántas cerró.
+   */
+  finalizarVencidos(ahora: Date): Promise<number>;
 }

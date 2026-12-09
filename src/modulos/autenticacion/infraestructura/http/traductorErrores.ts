@@ -18,8 +18,10 @@ import {
   AssessmentNoIniciado,
   CodigoDemasiadoLargo,
   CodigoVacio,
+  ConfirmacionRequerida,
   LenguajeNoPermitidoEnPregunta,
   PreguntaNoEncontradaEnAsignacion,
+  PreguntaSinCasos,
   TiempoAgotado,
 } from '../../../presentacion/dominio/errores.js';
 import {
@@ -35,7 +37,7 @@ import {
 
 export interface RespuestaError {
   estado: number;
-  cuerpo: { codigo: string; mensaje: string; campos?: string[]; faltantes?: string[] };
+  cuerpo: { codigo: string; mensaje: string; campos?: string[]; faltantes?: string[]; preguntasSinResponder?: number };
 }
 
 function respuesta(estado: number, codigo: string, error: Error): RespuestaError {
@@ -78,6 +80,13 @@ export function traducirError(error: unknown): RespuestaError {
   if (error instanceof AssessmentFinalizado) return respuesta(409, 'ASSESSMENT_FINALIZADO', error);
   if (error instanceof AssessmentNoIniciado) return respuesta(409, 'ASSESSMENT_NO_INICIADO', error);
   if (error instanceof TiempoAgotado) return respuesta(409, 'TIEMPO_AGOTADO', error);
+  if (error instanceof ConfirmacionRequerida) {
+    return {
+      estado: 409,
+      cuerpo: { codigo: 'CONFIRMACION_REQUERIDA', mensaje: error.message, preguntasSinResponder: error.preguntasSinResponder },
+    };
+  }
+  if (error instanceof PreguntaSinCasos) return respuesta(409, 'PREGUNTA_SIN_CASOS', error);
   if (error instanceof PreguntaNoEncontradaEnAsignacion) return respuesta(404, 'PREGUNTA_NO_ENCONTRADA_EN_ASIGNACION', error);
   if (error instanceof LenguajeNoPermitidoEnPregunta) return respuesta(400, 'LENGUAJE_NO_PERMITIDO_EN_PREGUNTA', error);
   if (error instanceof CodigoVacio) return respuesta(400, 'CODIGO_VACIO', error);

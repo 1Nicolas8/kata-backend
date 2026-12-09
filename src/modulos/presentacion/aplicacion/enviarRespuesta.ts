@@ -1,6 +1,7 @@
 import { calificarEnvio } from '../../calificacion/aplicacion/calificarEnvio.js';
 import { EstadoEnvio, nombresEstadoEnvio } from '../../calificacion/dominio/catalogos.js';
 import { type CasoVisibleCandidato, type DependenciasCodigo, type SolicitudCodigo, validarAccionDeCodigo } from './ejecutarCodigo.js';
+import { PreguntaSinCasos } from '../dominio/errores.js';
 import type { ResultadoCasoARegistrar } from './puertos.js';
 
 export interface ResultadoEnvioCandidato {
@@ -24,6 +25,7 @@ export async function enviarRespuesta(
   dependencias: DependenciasCodigo,
 ): Promise<ResultadoEnvioCandidato> {
   const { pregunta, idLenguaje, codigo } = await validarAccionDeCodigo(solicitud, dependencias);
+  if (pregunta.casos.length === 0) throw new PreguntaSinCasos();
   const resultado = await calificarEnvio(
     { codigo, lenguaje: idLenguaje, casosPrueba: [...pregunta.casos], puntajePregunta: pregunta.puntaje },
     dependencias.ejecutor,

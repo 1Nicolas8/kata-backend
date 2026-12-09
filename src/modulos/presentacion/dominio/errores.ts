@@ -53,3 +53,17 @@ export class CodigoDemasiadoLargo extends Error {
     this.name = 'CodigoDemasiadoLargo';
   }
 }
+
+export class PreguntaSinCasos extends Error {
+  constructor() {
+    super('La pregunta no tiene casos de prueba disponibles.');
+    this.name = 'PreguntaSinCasos';
+  }
+}
+
+export class ConfirmacionRequerida extends Error {
+  constructor(readonly preguntasSinResponder: number) {
+    super(`Tienes ${preguntasSinResponder} pregunta(s) sin responder. Confirma para finalizar; obtendrán puntaje cero.`);
+    this.name = 'ConfirmacionRequerida';
+  }
+}

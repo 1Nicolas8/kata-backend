@@ -9,10 +9,13 @@ export interface PoolCerrable {
 export interface DependenciasApagado {
   servidor: ServidorCerrable;
   pool: PoolCerrable;
+  /** Cancela el cierre automático periódico antes de cerrar el servidor. */
+  detenerCierreAutomatico?: () => void;
 }
 
 /** Deja de aceptar conexiones y cierra el pool; el pool se cierra aunque el servidor falle. */
-export async function apagarOrdenadamente({ servidor, pool }: DependenciasApagado): Promise<void> {
+export async function apagarOrdenadamente({ servidor, pool, detenerCierreAutomatico }: DependenciasApagado): Promise<void> {
+  detenerCierreAutomatico?.();
   try {
     await new Promise<void>((resolver, rechazar) => {
       servidor.close((error) => (error === undefined ? resolver() : rechazar(error)));

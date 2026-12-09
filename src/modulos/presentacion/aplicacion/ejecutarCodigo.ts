@@ -9,6 +9,7 @@ import {
   CodigoVacio,
   LenguajeNoPermitidoEnPregunta,
   PreguntaNoEncontradaEnAsignacion,
+  PreguntaSinCasos,
 } from '../dominio/errores.js';
 import type { PreguntaEjecutable, Reloj, RepositorioEnvios, RepositorioPresentacion } from './puertos.js';
 import { validarAccionEnTiempo } from './validarAccionEnTiempo.js';
@@ -83,11 +84,13 @@ export async function ejecutarCodigo(
   dependencias: DependenciasCodigo,
 ): Promise<ResultadoEjecucionCandidato> {
   const { pregunta, idLenguaje, codigo } = await validarAccionDeCodigo(solicitud, dependencias);
+  const casosVisibles = pregunta.casos.filter((c) => !c.esOculto);
+  if (casosVisibles.length === 0) throw new PreguntaSinCasos();
   const resultado = await calificarEnvio(
     {
       codigo,
       lenguaje: idLenguaje,
-      casosPrueba: pregunta.casos.filter((c) => !c.esOculto),
+      casosPrueba: casosVisibles,
       puntajePregunta: pregunta.puntaje,
     },
     dependencias.ejecutor,

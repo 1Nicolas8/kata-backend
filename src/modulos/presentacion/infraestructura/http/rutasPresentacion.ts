@@ -4,8 +4,9 @@ import { Rol } from '../../../autenticacion/dominio/roles.js';
 import { crearMiddlewareAutenticacion } from '../../../autenticacion/infraestructura/http/middlewareAutenticacion.js';
 import { exigirRol } from '../../../autenticacion/infraestructura/http/middlewareRol.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from '../../aplicacion/detalleAssessment.js';
-import { leerNumero, leerTexto } from '../../../administracion/infraestructura/http/lecturaCuerpo.js';
+import { leerBooleano, leerNumero, leerTexto } from '../../../administracion/infraestructura/http/lecturaCuerpo.js';
 import { ejecutarCodigo, type DependenciasCodigo } from '../../aplicacion/ejecutarCodigo.js';
+import { finalizarAssessment } from '../../aplicacion/finalizarAssessment.js';
 import { enviarRespuesta } from '../../aplicacion/enviarRespuesta.js';
 import { listarAsignaciones } from '../../aplicacion/listarAsignaciones.js';
 import type { EjecutorCodigo } from '../../../calificacion/aplicacion/ejecutorCodigo.js';
@@ -50,6 +51,22 @@ export function crearRutasPresentacion(dependencias: DependenciasRutasPresentaci
     try {
       res.json(
         await iniciarAssessment({ idAsignacion: String(req.params['idAsignacion']), idCandidato: req.sesion!.sub }, casoUso),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.post('/asignaciones/:idAsignacion/finalizar', ...protecciones, async (req, res, next) => {
+    try {
+      res.json(
+        await finalizarAssessment(
+          {
+            idAsignacion: String(req.params['idAsignacion']),
+            idCandidato: req.sesion!.sub,
+            confirmar: leerBooleano(req.body, 'confirmar'),
+          },
+          casoUso,
+        ),
       );
     } catch (error) {
       next(error);

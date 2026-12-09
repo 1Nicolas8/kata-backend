@@ -12,13 +12,14 @@ interface FilaAsignacion {
   id_asignacion: string;
   id_estado: number;
   fecha_inicio: Date | null;
+  fecha_fin: Date | null;
   nombre: string;
   descripcion: string;
   tiempo_limite_min: number;
   cantidad_preguntas: number;
 }
 
-const COLUMNAS_ASIGNACION = `a.id_asignacion, a.id_estado, a.fecha_inicio, e.nombre, e.descripcion,
+const COLUMNAS_ASIGNACION = `a.id_asignacion, a.id_estado, a.fecha_inicio, a.fecha_fin, e.nombre, e.descripcion,
        e.tiempo_limite_min, e.cantidad_preguntas`;
 
 function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
@@ -26,6 +27,7 @@ function aAsignacion(fila: FilaAsignacion): AsignacionCandidato {
     id: fila.id_asignacion,
     idEstado: fila.id_estado,
     fechaInicio: fila.fecha_inicio,
+    fechaFin: fila.fecha_fin,
     nombre: fila.nombre,
     descripcion: fila.descripcion,
     tiempoLimiteMin: fila.tiempo_limite_min,
