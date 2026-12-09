@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AssessmentInactivo } from '../../administration/domain/errors.js';
-import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado } from '../domain/errors.js';
+import { AsignacionNoEncontrada, AssessmentFinalizado, AssessmentNoIniciado, GrabacionNoAceptada } from '../domain/errors.js';
 import { IdentificadorInvalido } from '../../administration/domain/errors.js';
 import { iniciarAssessment, obtenerDetalleAssessment } from './detalleAssessment.js';
 import type { AsignacionCandidato, PreguntaAsignada, PresentacionRepository } from './ports.js';
@@ -25,8 +25,9 @@ const preguntas: PreguntaAsignada[] = [
   },
 ];
 
-function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propietario = idCandidato, assessmentActivo = true) {
-  const estado = { ...inicial };
+function entorno(inicial: { idEstado: number; fechaInicio: Date | null; grabacionAceptada?: boolean }, propietario = idCandidato, assessmentActivo = true) {
+  const estado = { grabacionAceptada: false, ...inicial };
+  const aceptaciones: Date[] = [];
   const llamadas: string[] = [];
   const presentacionRepository: PresentacionRepository = {
     listarAsignaciones: async () => [],
@@ -44,21 +45,24 @@ function entorno(inicial: { idEstado: number; fechaInicio: Date | null }, propie
       if (estado.idEstado === 1) {
         estado.idEstado = 2;
         estado.fechaInicio = ahora;
+        estado.grabacionAceptada = true;
+        aceptaciones.push(ahora);
       }
     },
+    guardarUrlGrabacion: async () => undefined,
     finalizar: async (_id, _c, fechaFin) => {
       llamadas.push(`finalizar:${fechaFin.toISOString()}`);
       estado.idEstado = 3;
     },
   };
-  return { presentacionRepository, llamadas, estado };
+  return { presentacionRepository, llamadas, estado, aceptaciones };
 }
 const en = (segundos: number) => () => new Date(inicio.getTime() + segundos * 1000);
 
 describe('HU-R1-009 · Inicio del assessment', () => {
   it('registra la hora de inicio, pasa a En curso y muestra tiempo restante, preguntas y puntaje acumulado', async () => {
     const { presentacionRepository, llamadas } = entorno({ idEstado: 1, fechaInicio: null });
-    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) });
     expect(llamadas).toContain('iniciar');
     expect(detalle).toMatchObject({
       id: idAsignacion, estado: 'En curso', fechaInicio: inicio.toISOString(), tiempoRestanteSegundos: 1800, puntajeAcumulado: 5,
@@ -68,8 +72,8 @@ describe('HU-R1-009 · Inicio del assessment', () => {
 
   it('iniciar de nuevo un assessment ya iniciado no reinicia la hora de inicio (RN-006)', async () => {
     const { presentacionRepository, estado } = entorno({ idEstado: 1, fechaInicio: null });
-    await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) });
-    const segundo = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(600) });
+    await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) });
+    const segundo = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(600) });
     expect(estado.fechaInicio).toEqual(inicio);
     expect(segundo.fechaInicio).toBe(inicio.toISOString());
     expect(segundo.tiempoRestanteSegundos).toBe(1200);
@@ -78,8 +82,40 @@ describe('HU-R1-009 · Inicio del assessment', () => {
   it('rechaza un identificador que no es UUID', async () => {
     const { presentacionRepository } = entorno({ idEstado: 1, fechaInicio: null });
     await expect(
-      iniciarAssessment({ idAsignacion: 'no-es-uuid', idCandidato }, { presentacionRepository, clock: en(0) }),
+      iniciarAssessment({ idAsignacion: 'no-es-uuid', idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) }),
     ).rejects.toBeInstanceOf(IdentificadorInvalido);
+  });
+});
+
+describe('Grabación de la sesión · aviso obligatorio al iniciar', () => {
+  it.each([[false], [undefined]])('iniciar con aceptaGrabacion %s responde GrabacionNoAceptada y no inicia nada', async (aceptaGrabacion) => {
+    const { presentacionRepository, llamadas, estado } = entorno({ idEstado: 1, fechaInicio: null });
+    await expect(
+      iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion }, { presentacionRepository, clock: en(0) }),
+    ).rejects.toBeInstanceOf(GrabacionNoAceptada);
+    expect(llamadas).not.toContain('iniciar');
+    expect(estado.idEstado).toBe(1);
+  });
+
+  it('al iniciar registra la aceptación con la hora del reloj inyectado y el detalle lo indica', async () => {
+    const { presentacionRepository, aceptaciones } = entorno({ idEstado: 1, fechaInicio: null });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) });
+    expect(aceptaciones).toEqual([inicio]);
+    expect(detalle.grabacionAceptada).toBe(true);
+  });
+
+  it('iniciar de nuevo no cambia la fecha de aceptación original', async () => {
+    const { presentacionRepository, aceptaciones } = entorno({ idEstado: 1, fechaInicio: null });
+    await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) });
+    await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(600) });
+    expect(aceptaciones).toEqual([inicio]);
+  });
+
+  it('el detalle por consulta indica si la grabación fue aceptada para poder reanudarla', async () => {
+    const aceptada = entorno({ idEstado: 2, fechaInicio: inicio, grabacionAceptada: true });
+    expect((await obtenerDetalleAssessment({ idAsignacion, idCandidato }, { presentacionRepository: aceptada.presentacionRepository, clock: en(10) })).grabacionAceptada).toBe(true);
+    const sinAceptar = entorno({ idEstado: 2, fechaInicio: inicio });
+    expect((await obtenerDetalleAssessment({ idAsignacion, idCandidato }, { presentacionRepository: sinAceptar.presentacionRepository, clock: en(10) })).grabacionAceptada).toBe(false);
   });
 });
 
@@ -101,7 +137,7 @@ describe('HU-R1-009 · Reanudación del assessment', () => {
 
   it('iniciar un assessment En curso devuelve el detalle sin tocar la hora de inicio', async () => {
     const { presentacionRepository, estado } = entorno({ idEstado: 2, fechaInicio: inicio });
-    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(300) });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(300) });
     expect(estado.fechaInicio).toEqual(inicio);
     expect(detalle.tiempoRestanteSegundos).toBe(1500);
   });
@@ -146,7 +182,7 @@ describe('HU-R1-009 · Lenguajes permitidos de cada pregunta (con plantilla de c
 
   it('iniciar devuelve el mismo detalle con los lenguajes y sigue sin exponer casos ocultos', async () => {
     const { presentacionRepository } = entorno({ idEstado: 1, fechaInicio: null });
-    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) });
     expect(detalle.preguntas[1]!.lenguajes).toEqual([
       { id: 2, nombre: 'JavaScript', plantillaCodigo: null },
       { id: 3, nombre: 'Python', plantillaCodigo: null },
@@ -159,7 +195,7 @@ describe('HU-R1-009 · Assessment finalizado', () => {
   it('no permite resolverlo: ni iniciar ni ver el detalle', async () => {
     const { presentacionRepository } = entorno({ idEstado: 3, fechaInicio: inicio });
     const dependencies = { presentacionRepository, clock: en(10) };
-    await expect(iniciarAssessment({ idAsignacion, idCandidato }, dependencies)).rejects.toBeInstanceOf(AssessmentFinalizado);
+    await expect(iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, dependencies)).rejects.toBeInstanceOf(AssessmentFinalizado);
     await expect(obtenerDetalleAssessment({ idAsignacion, idCandidato }, dependencies)).rejects.toBeInstanceOf(AssessmentFinalizado);
   });
 });
@@ -186,7 +222,7 @@ describe('HU-R1-010 · Tiempo agotado', () => {
   it('también finaliza al intentar iniciar con el tiempo vencido', async () => {
     const { presentacionRepository, estado } = entorno({ idEstado: 2, fechaInicio: inicio });
     await expect(
-      iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(1800) }),
+      iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(1800) }),
     ).rejects.toBeInstanceOf(AssessmentFinalizado);
     expect(estado.idEstado).toBe(3);
   });
@@ -196,7 +232,7 @@ describe('HU-R1-009 · Solo assessments propios (detalle)', () => {
   it('una asignación de otro candidato se trata como inexistente y nunca se inicia', async () => {
     const { presentacionRepository, llamadas } = entorno({ idEstado: 1, fechaInicio: null }, otroCandidato);
     await expect(
-      iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) }),
+      iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) }),
     ).rejects.toBeInstanceOf(AsignacionNoEncontrada);
     await expect(
       obtenerDetalleAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) }),
@@ -208,7 +244,7 @@ describe('HU-R1-009 · Solo assessments propios (detalle)', () => {
 describe('HU-R2-002 · Inicio de un assessment desactivado', () => {
   it('no permite iniciar un assessment desactivado que no se había iniciado', async () => {
     const { presentacionRepository, llamadas } = entorno({ idEstado: 1, fechaInicio: null }, idCandidato, false);
-    await expect(iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(0) })).rejects.toBeInstanceOf(
+    await expect(iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(0) })).rejects.toBeInstanceOf(
       AssessmentInactivo,
     );
     expect(llamadas).not.toContain('iniciar');
@@ -216,7 +252,7 @@ describe('HU-R2-002 · Inicio de un assessment desactivado', () => {
 
   it('las asignaciones ya iniciadas siguen su curso aunque el assessment se desactive', async () => {
     const { presentacionRepository } = entorno({ idEstado: 2, fechaInicio: inicio }, idCandidato, false);
-    const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { presentacionRepository, clock: en(300) });
+    const detalle = await iniciarAssessment({ idAsignacion, idCandidato, aceptaGrabacion: true }, { presentacionRepository, clock: en(300) });
     expect(detalle.estado).toBe('En curso');
   });
 });

@@ -24,11 +24,12 @@ function entorno(options: { idEstado?: number; segundos?: number; propietario?: 
       candidato === propietario
         ? {
             id, idEstado: estado.idEstado, fechaInicio: estado.idEstado === 1 ? null : inicio, fechaFin: estado.fechaFin,
-            nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length, assessmentActivo: true,
+            nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: preguntas.length, assessmentActivo: true, grabacionAceptada: false,
           }
         : null,
     listarPreguntas: async () => preguntas,
     iniciar: async () => undefined,
+    guardarUrlGrabacion: async () => undefined,
     finalizar: async (_id, _c, fechaFin) => {
       finalizaciones.push(fechaFin);
       if (estado.idEstado === 2) {

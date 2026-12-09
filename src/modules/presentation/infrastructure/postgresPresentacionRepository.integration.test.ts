@@ -111,7 +111,7 @@ describe('HU-R1-008 · Persistencia del listado en PostgreSQL', () => {
     const e = await escenario();
     const lista = await repository.listarAsignaciones(e.idCandidato);
     expect(lista).toEqual([
-      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null, assessmentActivo: true },
+      { id: e.idAsignacion, idEstado: 1, fechaInicio: null, nombre: expect.stringContaining(prefijo), descripcion: 'Descripción', tiempoLimiteMin: 30, cantidadPreguntas: 2, fechaFin: null, assessmentActivo: true, grabacionAceptada: false },
     ]);
   });
 
@@ -218,7 +218,7 @@ describe('HU-R1-009 · Inicio atómico del assessment en PostgreSQL', () => {
       presentacionRepository: repository,
       clock: () => new Date(Date.UTC(2030, 1, 2, 8, 0, segundos)),
     });
-    const solicitud = { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato };
+    const solicitud = { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato, aceptaGrabacion: true };
     const [a, b] = await Promise.all([iniciarAssessment(solicitud, dependencies(0)), iniciarAssessment(solicitud, dependencies(5))]);
     expect(a.fechaInicio).toBe(b.fechaInicio);
   });
@@ -228,6 +228,60 @@ describe('HU-R1-009 · Inicio atómico del assessment en PostgreSQL', () => {
     await repository.iniciar(e.idAsignacion, await nuevoUsuario(2), new Date());
     const fila = await pool.query('SELECT id_estado, fecha_inicio FROM asignaciones WHERE id_asignacion = $1', [e.idAsignacion]);
     expect(fila.rows[0]).toEqual({ id_estado: 1, fecha_inicio: null });
+  });
+});
+
+describe('Grabación de la sesión · persistencia en PostgreSQL', () => {
+  const leerFila = async (idAsignacion: string) =>
+    (await pool.query('SELECT fecha_aceptacion_grabacion, url_grabacion FROM asignaciones WHERE id_asignacion = $1', [idAsignacion])).rows[0];
+  const url = 'https://ph.example/replay/abc';
+
+  it('iniciar guarda la aceptación con la misma hora del inicio y no la cambia al iniciar de nuevo', async () => {
+    const e = await escenario();
+    const ahora = new Date('2030-02-02T08:00:00Z');
+    await repository.iniciar(e.idAsignacion, e.idCandidato, ahora);
+    expect((await leerFila(e.idAsignacion)).fecha_aceptacion_grabacion).toEqual(ahora);
+    await repository.iniciar(e.idAsignacion, e.idCandidato, new Date('2031-01-01T00:00:00Z'));
+    expect((await leerFila(e.idAsignacion)).fecha_aceptacion_grabacion).toEqual(ahora);
+  });
+
+  it('no registra aceptación al iniciar la asignación de otro candidato', async () => {
+    const e = await escenario();
+    await repository.iniciar(e.idAsignacion, await nuevoUsuario(2), new Date());
+    expect((await leerFila(e.idAsignacion)).fecha_aceptacion_grabacion).toBeNull();
+  });
+
+  it('el detalle y el listado indican grabacionAceptada solo tras iniciar con aceptación', async () => {
+    const e = await escenario();
+    expect((await repository.buscarAsignacion(e.idAsignacion, e.idCandidato))?.grabacionAceptada).toBe(false);
+    const detalle = await iniciarAssessment(
+      { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato, aceptaGrabacion: true },
+      { presentacionRepository: repository, clock: () => new Date() },
+    );
+    expect(detalle.grabacionAceptada).toBe(true);
+    expect((await repository.listarAsignaciones(e.idCandidato))[0]?.grabacionAceptada).toBe(true);
+  });
+
+  it('guarda la URL solo si la asignación es del candidato, está En curso y tiene aceptación', async () => {
+    const e = await escenario();
+    await repository.guardarUrlGrabacion(e.idAsignacion, e.idCandidato, url);
+    expect((await leerFila(e.idAsignacion)).url_grabacion).toBeNull();
+    await repository.iniciar(e.idAsignacion, e.idCandidato, new Date());
+    await repository.guardarUrlGrabacion(e.idAsignacion, await nuevoUsuario(2), 'https://ph.example/ajena');
+    expect((await leerFila(e.idAsignacion)).url_grabacion).toBeNull();
+    await repository.guardarUrlGrabacion(e.idAsignacion, e.idCandidato, url);
+    expect((await leerFila(e.idAsignacion)).url_grabacion).toBe(url);
+  });
+
+  it('no guarda la URL si la asignación En curso no tiene aceptación registrada ni si ya finalizó', async () => {
+    const sinAceptacion = await escenario(2);
+    await repository.guardarUrlGrabacion(sinAceptacion.idAsignacion, sinAceptacion.idCandidato, url);
+    expect((await leerFila(sinAceptacion.idAsignacion)).url_grabacion).toBeNull();
+    const e = await escenario();
+    await repository.iniciar(e.idAsignacion, e.idCandidato, new Date());
+    await repository.finalizar(e.idAsignacion, e.idCandidato, new Date());
+    await repository.guardarUrlGrabacion(e.idAsignacion, e.idCandidato, url);
+    expect((await leerFila(e.idAsignacion)).url_grabacion).toBeNull();
   });
 });
 
@@ -390,7 +444,7 @@ describe('HU-R2-002 · Assessment desactivado (PostgreSQL)', () => {
   it('Assessment desactivado: iniciar una asignación pendiente responde AssessmentInactivo y no la inicia', async () => {
     const e = await escenario();
     await desactivar(e.idEvaluacion);
-    await expect(iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato }, dependencias())).rejects.toBeInstanceOf(
+    await expect(iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato, aceptaGrabacion: true }, dependencias())).rejects.toBeInstanceOf(
       AssessmentInactivo,
     );
     const { rows } = await pool.query('SELECT id_estado, fecha_inicio FROM asignaciones WHERE id_asignacion = $1', [e.idAsignacion]);
@@ -402,7 +456,7 @@ describe('HU-R2-002 · Assessment desactivado (PostgreSQL)', () => {
     await desactivar(e.idEvaluacion);
     const resultado = await listarAsignaciones({ idCandidato: e.idCandidato }, dependencias());
     expect(resultado.asignaciones.map((a) => a.estado)).toEqual(['En curso']);
-    const detalle = await iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato }, dependencias());
+    const detalle = await iniciarAssessment({ idAsignacion: e.idAsignacion, idCandidato: e.idCandidato, aceptaGrabacion: true }, dependencias());
     expect(detalle.estado).toBe('En curso');
   });
 });

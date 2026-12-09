@@ -10,6 +10,7 @@ const base: Omit<AsignacionCandidato, 'id' | 'idEstado' | 'fechaInicio'> = {
   cantidadPreguntas: 3,
   fechaFin: null,
   assessmentActivo: true,
+  grabacionAceptada: false,
 };
 
 function repository(porCandidato: Record<string, AsignacionCandidato[]>, consultados: string[] = []): PresentacionRepository {
@@ -21,6 +22,7 @@ function repository(porCandidato: Record<string, AsignacionCandidato[]>, consult
     buscarAsignacion: async () => null,
     listarPreguntas: async () => [],
     iniciar: async () => undefined,
+    guardarUrlGrabacion: async () => undefined,
     finalizar: async () => undefined,
   };
 }

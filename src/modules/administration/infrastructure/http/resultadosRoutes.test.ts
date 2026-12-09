@@ -34,6 +34,8 @@ const cabecera: ResultadoAsignacionFila = {
   tiempoLimiteMin: 60,
   puntajeObtenido: 15,
   puntajeMaximo: 30,
+  fechaAceptacionGrabacion: new Date('2030-01-01T08:59:30Z'),
+  urlGrabacion: 'https://ph.example/replay/abc',
 };
 const envio: EnvioDetalleFila = {
   id: idEnvio,
@@ -131,6 +133,7 @@ describe('HU-R2-006 · Listado de resultados (HTTP)', () => {
           puntajeMaximo: 30,
           tiempoConsumidoSegundos: 1800,
           fechaFin: '2030-01-01T09:30:00.000Z',
+          grabacion: { aceptadaEn: '2030-01-01T08:59:30.000Z', url: 'https://ph.example/replay/abc' },
         },
       ],
     });
@@ -176,6 +179,7 @@ describe('HU-R2-006 · Detalle por pregunta (HTTP)', () => {
     expect(JSON.parse(texto)).toMatchObject({
       idAsignacion,
       estado: 'Finalizada',
+      grabacion: { aceptadaEn: '2030-01-01T08:59:30.000Z', url: 'https://ph.example/replay/abc' },
       preguntas: [{ id: idPregunta, lenguaje: { id: 3, nombre: 'Python' }, casosExitosos: 1, casosTotales: 1, cantidadEnvios: 1, sinEnvios: false }],
     });
     expect(texto).not.toContain('codigoFuente');

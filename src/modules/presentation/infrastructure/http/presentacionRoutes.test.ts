@@ -6,6 +6,7 @@ import type { PasswordHasher, UsuarioRepository } from '../../../authentication/
 import { Rol, type IdRol } from '../../../authentication/domain/roles.js';
 import { JwtTokenIssuer } from '../../../authentication/infrastructure/jwtTokenIssuer.js';
 import type { CodeExecutor, EnvioEjecutable, ResultadoEjecucion } from '../../../grading/application/codeExecutor.js';
+import type { ConfiguracionGrabacion } from '../../domain/grabacion.js';
 import type { AsignacionCandidato, EnvioARegistrar, PreguntaEjecutable, EnvioRepository, PresentacionRepository, ResultadoRepository } from '../../application/ports.js';
 
 const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
@@ -21,6 +22,8 @@ const idAsignacion = '3f2b8c9e-1a4d-4e7b-9c6a-5d8e2f1a7b30';
 const candidatoA = '7c1d0e52-8b3f-4a69-b2d4-0e9f6a3c5d18';
 const candidatoB = '22222222-2222-4222-8222-222222222222';
 const inicio = new Date('2030-01-01T10:00:00.000Z');
+const configuracionGrabacion: ConfiguracionGrabacion = { host: 'https://ph.example', token: 'token-de-prueba' };
+const aceptando = { aceptaGrabacion: true };
 
 const servidores: Server[] = [];
 afterEach(async () => {
@@ -29,11 +32,12 @@ afterEach(async () => {
 
 /** La asignación pertenece a candidatoA. */
 async function levantar(
-  options: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion; respondida?: boolean; sinCasos?: boolean; cuentaActiva?: boolean } = {},
+  options: { idEstado?: number; segundos?: number; falla?: Error; resultado?: ResultadoEjecucion; respondida?: boolean; sinCasos?: boolean; cuentaActiva?: boolean; grabacion?: ConfiguracionGrabacion | null; aceptada?: boolean } = {},
 ) {
-  const { idEstado = 2, segundos = 600, falla, resultado, respondida = false, sinCasos = false, cuentaActiva } = options;
+  const { idEstado = 2, segundos = 600, falla, resultado, respondida = false, sinCasos = false, cuentaActiva, grabacion = configuracionGrabacion, aceptada = idEstado !== 1 } = options;
+  const urlsGuardadas: string[] = [];
   const finalizaciones: Date[] = [];
-  const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin: (idEstado === 3 ? inicio : null) as Date | null };
+  const estado = { idEstado, fechaInicio: idEstado === 1 ? null : inicio, fechaFin: (idEstado === 3 ? inicio : null) as Date | null, grabacionAceptada: aceptada };
   const consultasListado: string[] = [];
   const presentacionRepository: PresentacionRepository = {
     listarAsignaciones: async (idCandidato) => {
@@ -62,7 +66,11 @@ async function levantar(
       if (estado.idEstado === 1) {
         estado.idEstado = 2;
         estado.fechaInicio = ahora;
+        estado.grabacionAceptada = true;
       }
+    },
+    guardarUrlGrabacion: async (_id, _c, url) => {
+      urlsGuardadas.push(url);
     },
     finalizar: async (_id, _c, fechaFin) => {
       finalizaciones.push(fechaFin);
@@ -114,18 +122,23 @@ async function levantar(
     ...(cuentaActiva === undefined
       ? {}
       : { cuentaRepository: { estaActiva: async () => cuentaActiva, cambiarEstadoCandidato: async () => null } }),
+    configuracionGrabacion: grabacion,
     clock: () => new Date(inicio.getTime() + segundos * 1000),
   });
   const servidor = await new Promise<Server>((resolver) => {
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
   servidores.push(servidor);
-  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasResultados, consultasListado, registrados, ejecuciones, idPregunta, finalizaciones };
+  return { base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/presentacion`, consultasResultados, consultasListado, registrados, ejecuciones, idPregunta, finalizaciones, urlsGuardadas };
 }
 
 const tokenDe = (rol: IdRol, sub = candidatoA) => tokenIssuer.emitir({ sub, rol });
-async function pedir(url: string, metodo: 'GET' | 'POST', token?: string): Promise<Response> {
-  return fetch(url, { method: metodo, headers: token === undefined ? {} : { Authorization: `Bearer ${token}` } });
+async function pedir(url: string, metodo: 'GET' | 'POST' | 'PUT', token?: string, cuerpo?: unknown): Promise<Response> {
+  return fetch(url, {
+    method: metodo,
+    headers: { ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }), ...(cuerpo === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }),
+  });
 }
 
 describe('HU-R1-008 · Listado de assessments asignados (HTTP)', () => {
@@ -170,7 +183,7 @@ describe('HU-R1-008 · Solo assessments propios (HTTP)', () => {
 describe('HU-R1-009 · Inicio del assessment (HTTP)', () => {
   it('responde 200 con el detalle y sin cadenas de casos ocultos', async () => {
     const { base } = await levantar({ idEstado: 1, segundos: 0 });
-    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato));
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato), aceptando);
     expect(respuesta.status).toBe(200);
     const texto = await respuesta.text();
     expect(texto).not.toContain('SECRETO');
@@ -181,7 +194,7 @@ describe('HU-R1-009 · Inicio del assessment (HTTP)', () => {
   });
   it('HU-R1-005 · Plantilla de código por lenguaje (HTTP): iniciar incluye los lenguajes con su plantilla y sigue sin exponer casos ocultos', async () => {
     const { base } = await levantar({ idEstado: 1, segundos: 0 });
-    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato));
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato), aceptando);
     const texto = await respuesta.text();
     expect(texto).not.toContain('SECRETO');
     expect((JSON.parse(texto) as { preguntas: Array<{ lenguajes: unknown }> }).preguntas[0]!.lenguajes).toEqual([
@@ -202,7 +215,7 @@ describe('HU-R1-009 · Inicio del assessment (HTTP)', () => {
   });
   it('responde 400 con un identificador que no es UUID', async () => {
     const { base } = await levantar();
-    const respuesta = await pedir(`${base}/asignaciones/no-es-uuid/iniciar`, 'POST', await tokenDe(Rol.Candidato));
+    const respuesta = await pedir(`${base}/asignaciones/no-es-uuid/iniciar`, 'POST', await tokenDe(Rol.Candidato), aceptando);
     expect(respuesta.status).toBe(400);
     expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('IDENTIFICADOR_INVALIDO');
   });
@@ -213,13 +226,13 @@ describe('HU-R1-009 · Inicio del assessment (HTTP)', () => {
   });
   it('responde 404 (no 403) cuando la asignación es de otro candidato', async () => {
     const { base } = await levantar({ idEstado: 1 });
-    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato, candidatoB));
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato, candidatoB), aceptando);
     expect(respuesta.status).toBe(404);
     expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASIGNACION_NO_ENCONTRADA');
   });
   it('responde 500 genérico ante un fallo inesperado', async () => {
     const { base } = await levantar({ falla: new Error('detalle interno') });
-    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato));
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', await tokenDe(Rol.Candidato), aceptando);
     expect(respuesta.status).toBe(500);
     expect(JSON.stringify(await respuesta.json())).not.toContain('detalle interno');
   });
@@ -250,7 +263,7 @@ describe('HU-R1-009 · Assessment finalizado (HTTP)', () => {
     const { base } = await levantar({ idEstado: 3 });
     const token = await tokenDe(Rol.Candidato);
     for (const [url, metodo] of [[`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST'], [`${base}/asignaciones/${idAsignacion}`, 'GET']] as const) {
-      const respuesta = await pedir(url, metodo, token);
+      const respuesta = await pedir(url, metodo, token, metodo === 'POST' ? aceptando : undefined);
       expect(respuesta.status).toBe(409);
       expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('ASSESSMENT_FINALIZADO');
     }
@@ -553,5 +566,132 @@ describe('HU-R2-005 · Token emitido para una cuenta luego desactivada (HTTP)', 
   it('sin token sigue respondiendo 401', async () => {
     const { base } = await levantar({ cuentaActiva: false });
     expect((await pedir(`${base}/asignaciones`, 'GET')).status).toBe(401);
+  });
+});
+
+describe('Grabación de la sesión · aviso obligatorio al iniciar (HTTP)', () => {
+  it.each([
+    ['sin cuerpo', undefined],
+    ['con aceptaGrabacion false', { aceptaGrabacion: false }],
+    ['con aceptaGrabacion que no es booleano', { aceptaGrabacion: 'true' }],
+    ['con un cuerpo vacío', {}],
+  ])('iniciar %s responde 400 GRABACION_NO_ACEPTADA y no inicia nada', async (_nombre, cuerpo) => {
+    const { base } = await levantar({ idEstado: 1, segundos: 0 });
+    const token = await tokenDe(Rol.Candidato);
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', token, cuerpo);
+    expect(respuesta.status).toBe(400);
+    const cuerpoError = (await respuesta.json()) as { codigo: string; mensaje: string };
+    expect(cuerpoError.codigo).toBe('GRABACION_NO_ACEPTADA');
+    expect(cuerpoError.mensaje).not.toBe('');
+    const detalle = await pedir(`${base}/asignaciones/${idAsignacion}`, 'GET', token);
+    expect(((await detalle.json()) as { codigo: string }).codigo).toBe('ASSESSMENT_NO_INICIADO');
+  });
+
+  it('iniciar aceptando responde 200 con grabacionAceptada true y el detalle lo conserva al recargar', async () => {
+    const { base } = await levantar({ idEstado: 1, segundos: 0 });
+    const token = await tokenDe(Rol.Candidato);
+    const inicio = await pedir(`${base}/asignaciones/${idAsignacion}/iniciar`, 'POST', token, aceptando);
+    expect(inicio.status).toBe(200);
+    expect(((await inicio.json()) as { grabacionAceptada: boolean }).grabacionAceptada).toBe(true);
+    const recarga = await pedir(`${base}/asignaciones/${idAsignacion}`, 'GET', token);
+    expect(((await recarga.json()) as { grabacionAceptada: boolean }).grabacionAceptada).toBe(true);
+  });
+
+  it('el detalle de una asignación En curso sin aceptación registrada indica grabacionAceptada false', async () => {
+    const { base } = await levantar({ aceptada: false });
+    const respuesta = await pedir(`${base}/asignaciones/${idAsignacion}`, 'GET', await tokenDe(Rol.Candidato));
+    expect(((await respuesta.json()) as { grabacionAceptada: boolean }).grabacionAceptada).toBe(false);
+  });
+});
+
+describe('Grabación de la sesión · configuración pública (HTTP)', () => {
+  it('con PostHog configurado responde habilitada con host y token', async () => {
+    const { base } = await levantar();
+    const respuesta = await pedir(`${base}/configuracion-grabacion`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({ habilitada: true, host: 'https://ph.example', token: 'token-de-prueba' });
+  });
+
+  it('sin configuración responde habilitada false sin más campos', async () => {
+    const { base } = await levantar({ grabacion: null });
+    const respuesta = await pedir(`${base}/configuracion-grabacion`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({ habilitada: false });
+  });
+
+  it('responde 401 sin token, 403 a un administrador y 403 CUENTA_INACTIVA a una cuenta desactivada', async () => {
+    const { base } = await levantar();
+    expect((await pedir(`${base}/configuracion-grabacion`, 'GET')).status).toBe(401);
+    expect((await pedir(`${base}/configuracion-grabacion`, 'GET', await tokenDe(Rol.Administrador))).status).toBe(403);
+    const inactiva = await levantar({ cuentaActiva: false });
+    const respuesta = await pedir(`${inactiva.base}/configuracion-grabacion`, 'GET', await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(403);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('CUENTA_INACTIVA');
+  });
+});
+
+describe('Grabación de la sesión · guardar el enlace (HTTP)', () => {
+  const url = 'https://ph.example/replay/abc123';
+  const ruta = `/asignaciones/${idAsignacion}/grabacion`;
+
+  it('responde 204 y guarda la URL de una asignación propia En curso con aceptación', async () => {
+    const { base, urlsGuardadas } = await levantar();
+    const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato), { url });
+    expect(respuesta.status).toBe(204);
+    expect(urlsGuardadas).toEqual([url]);
+  });
+
+  it.each([
+    ['sin cuerpo', undefined],
+    ['sin url', {}],
+    ['url que no es texto', { url: 5 }],
+    ['de otro origen', { url: 'https://otro.example/replay/abc' }],
+    ['http', { url: 'http://ph.example/replay/abc' }],
+    ['con credenciales', { url: 'https://u:c@ph.example/replay/abc' }],
+    ['de más de 500 caracteres', { url: `https://ph.example/${'a'.repeat(500)}` }],
+  ])('una URL %s responde 400 URL_GRABACION_INVALIDA y no guarda nada', async (_nombre, cuerpo) => {
+    const { base, urlsGuardadas } = await levantar();
+    const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato), cuerpo);
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('URL_GRABACION_INVALIDA');
+    expect(urlsGuardadas).toEqual([]);
+  });
+
+  it('con la grabación sin configurar toda URL es inválida', async () => {
+    const { base } = await levantar({ grabacion: null });
+    const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato), { url });
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('URL_GRABACION_INVALIDA');
+  });
+
+  it('responde 404 si la asignación es de otro candidato', async () => {
+    const { base, urlsGuardadas } = await levantar();
+    const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato, candidatoB), { url });
+    expect(respuesta.status).toBe(404);
+    expect(urlsGuardadas).toEqual([]);
+  });
+
+  it('responde 409 si no está En curso (Pendiente o Finalizada)', async () => {
+    for (const [idEstado, codigo] of [[1, 'ASSESSMENT_NO_INICIADO'], [3, 'ASSESSMENT_FINALIZADO']] as const) {
+      const { base, urlsGuardadas } = await levantar({ idEstado });
+      const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato), { url });
+      expect(respuesta.status).toBe(409);
+      expect(((await respuesta.json()) as { codigo: string }).codigo).toBe(codigo);
+      expect(urlsGuardadas).toEqual([]);
+    }
+  });
+
+  it('responde 400 GRABACION_NO_ACEPTADA si la asignación En curso no tiene aceptación registrada', async () => {
+    const { base, urlsGuardadas } = await levantar({ aceptada: false });
+    const respuesta = await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Candidato), { url });
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('GRABACION_NO_ACEPTADA');
+    expect(urlsGuardadas).toEqual([]);
+  });
+
+  it('responde 401 sin token y 403 a un administrador', async () => {
+    const { base } = await levantar();
+    expect((await pedir(`${base}${ruta}`, 'PUT', undefined, { url })).status).toBe(401);
+    expect((await pedir(`${base}${ruta}`, 'PUT', await tokenDe(Rol.Administrador), { url })).status).toBe(403);
   });
 });

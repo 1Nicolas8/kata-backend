@@ -55,10 +55,11 @@ function entorno(
     listarAsignaciones: async () => [],
     buscarAsignacion: async (id, candidato) =>
       candidato === propietario
-        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1, fechaFin: null, assessmentActivo: true }
+        ? { id, idEstado, fechaInicio: idEstado === 1 ? null : inicio, nombre: 'n', descripcion: 'd', tiempoLimiteMin: 30, cantidadPreguntas: 1, fechaFin: null, assessmentActivo: true, grabacionAceptada: false }
         : null,
     listarPreguntas: async () => preguntasListadas,
     iniciar: async () => undefined,
+    guardarUrlGrabacion: async () => undefined,
     finalizar: async (id) => {
       finalizadas.push(id);
     },

@@ -142,6 +142,22 @@ describe('HU-R2-006 · Listado de resultados en PostgreSQL', () => {
     expect(filas[0]!.fechaFin).toEqual(new Date('2030-01-01T10:20:30Z'));
   });
 
+  it('Grabación de la sesión: devuelve la fecha de aceptación y el enlace guardados, o nulos', async () => {
+    const e = await nuevaEvaluacion();
+    const ana = await nuevoUsuario(2);
+    const luis = await nuevoUsuario(2);
+    const conGrabacion = await nuevaAsignacion(e.idEvaluacion, ana, 2, '2030-01-01T10:00:00Z', null);
+    const sinGrabacion = await nuevaAsignacion(e.idEvaluacion, luis, 2, '2030-01-01T11:00:00Z', null);
+    await pool.query('UPDATE asignaciones SET fecha_aceptacion_grabacion = $2, url_grabacion = $3 WHERE id_asignacion = $1', [
+      conGrabacion, '2030-01-01T10:00:00Z', 'https://ph.example/replay/abc',
+    ]);
+    const filas = await repository.listarResultados({ idAssessment: e.idEvaluacion });
+    const porId = new Map(filas.map((f) => [f.idAsignacion, f]));
+    expect(porId.get(conGrabacion)).toMatchObject({ fechaAceptacionGrabacion: new Date('2030-01-01T10:00:00Z'), urlGrabacion: 'https://ph.example/replay/abc' });
+    expect(porId.get(sinGrabacion)).toMatchObject({ fechaAceptacionGrabacion: null, urlGrabacion: null });
+    expect((await repository.buscarResultado(conGrabacion))?.cabecera.urlGrabacion).toBe('https://ph.example/replay/abc');
+  });
+
   it('HU-R2-006 · Filtro: combina assessment y candidato y devuelve solo las coincidencias', async () => {
     const a = await nuevaEvaluacion();
     const b = await nuevaEvaluacion();

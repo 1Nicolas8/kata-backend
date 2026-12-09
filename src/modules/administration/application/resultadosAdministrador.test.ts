@@ -33,6 +33,8 @@ const cabecera: ResultadoAsignacionFila = {
   tiempoLimiteMin: 60,
   puntajeObtenido: 15,
   puntajeMaximo: 30,
+  fechaAceptacionGrabacion: new Date('2030-01-01T08:59:30Z'),
+  urlGrabacion: 'https://ph.example/replay/abc',
 };
 
 function armar(sobre: Partial<ResultadosAdministradorRepository> = {}) {
@@ -61,6 +63,7 @@ describe('HU-R2-006 · Listado de resultados', () => {
         puntajeMaximo: 30,
         tiempoConsumidoSegundos: 1800,
         fechaFin: '2030-01-01T09:30:00.000Z',
+        grabacion: { aceptadaEn: '2030-01-01T08:59:30.000Z', url: 'https://ph.example/replay/abc' },
       },
     ]);
   });
@@ -83,6 +86,21 @@ describe('HU-R2-006 · Listado de resultados', () => {
     const { dependencies } = armar({ listarResultados: async () => [enCurso] });
     const [resultado] = await listarResultados({}, dependencies);
     expect(resultado?.tiempoConsumidoSegundos).toBe(3600);
+  });
+});
+
+describe('Grabación de la sesión · resultados del administrador', () => {
+  it('sin aceptación ni enlace la grabación llega con valores nulos', async () => {
+    const sinGrabacion = { ...cabecera, fechaAceptacionGrabacion: null, urlGrabacion: null };
+    const { dependencies } = armar({ listarResultados: async () => [sinGrabacion] });
+    const [resultado] = await listarResultados({}, dependencies);
+    expect(resultado?.grabacion).toEqual({ aceptadaEn: null, url: null });
+  });
+
+  it('el detalle de una asignación incluye la grabación', async () => {
+    const { dependencies } = armar({ buscarResultado: async () => ({ cabecera, preguntas: [] }) });
+    const detalle = await obtenerDetalleResultado(idAsignacion, dependencies);
+    expect(detalle.grabacion).toEqual({ aceptadaEn: '2030-01-01T08:59:30.000Z', url: 'https://ph.example/replay/abc' });
   });
 });
 
