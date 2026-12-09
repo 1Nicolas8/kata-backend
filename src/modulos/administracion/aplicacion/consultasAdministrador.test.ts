@@ -12,7 +12,7 @@ function pregunta(orden: number, ocultos: boolean[]): PreguntaDetalle {
     titulo: 'Suma',
     descripcion: 'x',
     puntaje: 10,
-    lenguajes: [1],
+    lenguajes: [{ id: 1, plantillaCodigo: null }],
     casos: ocultos.map((esOculto, i) => ({ id: `c-${orden}-${i}`, orden: i + 1, entrada: '1', salidaEsperada: '2', esOculto })),
   };
 }

@@ -6,10 +6,12 @@ import {
   IdentificadorInvalido,
   LenguajeNoPermitido,
   LimitePreguntasAlcanzado,
+  PlantillaDemasiadoLarga,
+  PlantillaInvalida,
   TituloPreguntaInvalido,
   ValoresNumericosInvalidos,
 } from '../dominio/errores.js';
-import { LONGITUD_MAXIMA_TITULO, PUNTAJE_MAXIMO } from '../dominio/pregunta.js';
+import { LONGITUD_MAXIMA_PLANTILLA, LONGITUD_MAXIMA_TITULO, PUNTAJE_MAXIMO } from '../dominio/pregunta.js';
 import { crearPregunta, type SolicitudPregunta } from './crearPregunta.js';
 import type { NuevaPregunta, RepositorioPreguntas } from './puertos.js';
 
@@ -26,7 +28,7 @@ const valida: SolicitudPregunta = {
   titulo: 'Suma de dos números',
   descripcion: 'Lee dos enteros e imprime su suma.',
   puntaje: 10,
-  lenguajes: [Lenguaje.Java, Lenguaje.Python],
+  lenguajes: [{ id: Lenguaje.Java }, { id: Lenguaje.Python }],
 };
 
 describe('HU-R1-005 · Creación de pregunta', () => {
@@ -40,7 +42,10 @@ describe('HU-R1-005 · Creación de pregunta', () => {
       titulo: 'Suma de dos números',
       descripcion: 'Lee dos enteros e imprime su suma.',
       puntaje: 10,
-      lenguajes: [1, 3],
+      lenguajes: [
+        { id: 1, plantillaCodigo: null },
+        { id: 3, plantillaCodigo: null },
+      ],
     });
     expect(crear).toHaveBeenCalledTimes(1);
   });
@@ -53,8 +58,8 @@ describe('HU-R1-005 · Creación de pregunta', () => {
 
   it('acepta los tres lenguajes del catálogo y descarta repetidos', async () => {
     const { dependencias, crear } = preparar();
-    await crearPregunta({ ...valida, lenguajes: [3, 1, 2, 1] }, dependencias);
-    expect(crear.mock.calls[0]?.[0].lenguajes).toEqual([3, 1, 2]);
+    await crearPregunta({ ...valida, lenguajes: [{ id: 3 }, { id: 1 }, { id: 2 }, { id: 1 }] }, dependencias);
+    expect(crear.mock.calls[0]?.[0].lenguajes.map((l) => l.id)).toEqual([3, 1, 2]);
   });
 });
 
@@ -113,10 +118,12 @@ describe('HU-R1-005 · Límite de preguntas', () => {
 
 describe('HU-R1-005 · Lenguajes permitidos (RN-007)', () => {
   it.each([
-    ['fuera del catálogo', [4]],
-    ['cero', [0]],
+    ['fuera del catálogo', [{ id: 4 }]],
+    ['cero', [{ id: 0 }]],
     ['texto', ['java']],
-    ['mezcla válida e inválida', [Lenguaje.Java, 99]],
+    ['con la forma anterior (número suelto)', [1]],
+    ['objeto sin id', [{ plantillaCodigo: 'x' }]],
+    ['mezcla válida e inválida', [{ id: Lenguaje.Java }, { id: 99 }]],
   ])('un lenguaje %s falla con LenguajeNoPermitido', async (_nombre, lenguajes) => {
     const { dependencias, crear } = preparar();
     await expect(crearPregunta({ ...valida, lenguajes }, dependencias)).rejects.toBeInstanceOf(LenguajeNoPermitido);
@@ -153,4 +160,46 @@ describe('HU-R1-005 · Assessment de la pregunta', () => {
     crear.mockRejectedValueOnce(new AssessmentNoEncontrado());
     await expect(crearPregunta(valida, dependencias)).rejects.toBeInstanceOf(AssessmentNoEncontrado);
   });
+});
+
+describe('HU-R1-005 · Plantilla de código por lenguaje', () => {
+  it('guarda la plantilla de cada lenguaje tal cual, sin recortar, y null cuando no se envía', async () => {
+    const { dependencias, crear } = preparar();
+    const plantilla = '  public class Main {\n  }\n  ';
+    const creada = await crearPregunta(
+      { ...valida, lenguajes: [{ id: Lenguaje.Java, plantillaCodigo: plantilla }, { id: Lenguaje.Python, plantillaCodigo: null }, { id: Lenguaje.JavaScript }] },
+      dependencias,
+    );
+    expect(crear.mock.calls[0]?.[0].lenguajes).toEqual([
+      { id: 1, plantillaCodigo: plantilla },
+      { id: 3, plantillaCodigo: null },
+      { id: 2, plantillaCodigo: null },
+    ]);
+    expect(creada.lenguajes[0]?.plantillaCodigo).toBe(plantilla);
+  });
+
+  it('acepta una plantilla de exactamente 20 000 caracteres y una vacía', async () => {
+    const { dependencias, crear } = preparar();
+    await crearPregunta({ ...valida, lenguajes: [{ id: 1, plantillaCodigo: 'a'.repeat(LONGITUD_MAXIMA_PLANTILLA) }] }, dependencias);
+    await crearPregunta({ ...valida, lenguajes: [{ id: 1, plantillaCodigo: '' }] }, dependencias);
+    expect(crear).toHaveBeenCalledTimes(2);
+  });
+
+  it('una plantilla de más de 20 000 caracteres falla con PlantillaDemasiadoLarga y no guarda nada', async () => {
+    const { dependencias, crear } = preparar();
+    const lenguajes = [{ id: 1, plantillaCodigo: 'a'.repeat(LONGITUD_MAXIMA_PLANTILLA + 1) }];
+    await expect(crearPregunta({ ...valida, lenguajes }, dependencias)).rejects.toBeInstanceOf(PlantillaDemasiadoLarga);
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it.each([['número', 5], ['objeto', {}], ['booleano', false], ['arreglo', ['a']]])(
+    'una plantilla de tipo %s falla con PlantillaInvalida',
+    async (_nombre, plantillaCodigo) => {
+      const { dependencias, crear } = preparar();
+      await expect(
+        crearPregunta({ ...valida, lenguajes: [{ id: 1, plantillaCodigo }] }, dependencias),
+      ).rejects.toBeInstanceOf(PlantillaInvalida);
+      expect(crear).not.toHaveBeenCalled();
+    },
+  );
 });

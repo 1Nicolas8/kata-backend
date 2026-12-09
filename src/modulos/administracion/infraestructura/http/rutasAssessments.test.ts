@@ -5,7 +5,7 @@ import { crearApp } from '../../../../app.js';
 import type { HasheadorClave, RepositorioUsuarios } from '../../../autenticacion/aplicacion/puertos.js';
 import { Rol, type IdRol } from '../../../autenticacion/dominio/roles.js';
 import { EmisorJwt } from '../../../autenticacion/infraestructura/emisorJwt.js';
-import type { NuevoAssessment, RepositorioAssessments } from '../../aplicacion/puertos.js';
+import type { NuevoAssessment, NuevoAssessmentCompleto, RepositorioAssessments } from '../../aplicacion/puertos.js';
 
 const llave = 'llave-de-prueba-con-al-menos-32-bytes!!';
 const emisor = new EmisorJwt({ llave, reloj: () => new Date('2030-01-01T10:00:00Z') });
@@ -20,11 +20,17 @@ const hasheador: HasheadorClave = { hashear: async (c) => `hash:${c}`, verificar
 const servidores: Server[] = [];
 async function levantar() {
   const guardados: NuevoAssessment[] = [];
+  const completos: NuevoAssessmentCompleto[] = [];
   const repositorioAssessments: RepositorioAssessments = {
     crear: async (nuevo) => {
       guardados.push(nuevo);
       const { creadoPor: _creadoPor, ...datos } = nuevo;
       return { id: `a-${guardados.length}`, ...datos, activo: true };
+    },
+    crearCompleto: async (nuevo) => {
+      completos.push(nuevo);
+      const { creadoPor: _creadoPor, preguntas, ...datos } = nuevo;
+      return { id: 'a-c', ...datos, activo: true, preguntas: preguntas.map((_p, i) => ({ id: `p-${i + 1}`, orden: i + 1 })) };
     },
   };
   const app = crearApp({ repositorioUsuarios, hasheador, emisorToken: emisor, repositorioAssessments });
@@ -32,7 +38,7 @@ async function levantar() {
     const s = app.listen(0, '127.0.0.1', () => resolver(s));
   });
   servidores.push(servidor);
-  return { guardados, base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}` };
+  return { guardados, completos, base: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}` };
 }
 afterEach(async () => {
   await Promise.all(servidores.splice(0).map((s) => new Promise((r) => s.close(r))));
@@ -156,5 +162,134 @@ describe('HU-R1-004 · Tope de valores numéricos (HTTP)', () => {
       await tokenDe(Rol.Administrador),
     );
     expect(respuesta.status).toBe(201);
+  });
+});
+
+const pregunta = {
+  titulo: 'Suma',
+  descripcion: 'Suma dos números',
+  puntaje: 10,
+  lenguajes: [{ id: 1, plantillaCodigo: 'class Main {}' }, { id: 3 }],
+  casos: [
+    { entrada: '1 2', salidaEsperada: '3', esOculto: false },
+    { salidaEsperada: '0', esOculto: true },
+  ],
+};
+const { cantidadPreguntas: _omitida, ...sinCantidad } = valido;
+
+describe('HU-R1-004 · Creación completa del assessment (HTTP)', () => {
+  it('responde 201 con el assessment y los ids y orden de sus preguntas, y guarda todo junto', async () => {
+    const { base, completos, guardados } = await levantar();
+    const respuesta = await crear(
+      base,
+      { ...sinCantidad, preguntas: [pregunta, { ...pregunta, titulo: 'Resta' }] },
+      await tokenDe(Rol.Administrador, 'u-77'),
+    );
+    expect(respuesta.status).toBe(201);
+    expect(await respuesta.json()).toEqual({
+      id: 'a-c',
+      nombre: valido.nombre,
+      descripcion: valido.descripcion,
+      tiempoLimiteMin: 60,
+      cantidadPreguntas: 2,
+      activo: true,
+      preguntas: [{ id: 'p-1', orden: 1 }, { id: 'p-2', orden: 2 }],
+    });
+    expect(guardados).toHaveLength(0);
+    expect(completos).toHaveLength(1);
+    expect(completos[0]?.creadoPor).toBe('u-77');
+    expect(completos[0]?.preguntas[0]).toEqual({
+      titulo: 'Suma',
+      descripcion: 'Suma dos números',
+      puntaje: 10,
+      lenguajes: [{ id: 1, plantillaCodigo: 'class Main {}' }, { id: 3, plantillaCodigo: null }],
+      casos: [
+        { entrada: '1 2', salidaEsperada: '3', esOculto: false },
+        { entrada: '', salidaEsperada: '0', esOculto: true },
+      ],
+    });
+  });
+
+  it('responde 400 CANTIDAD_PREGUNTAS_INCONSISTENTE cuando difiere del número de preguntas', async () => {
+    const { base, completos } = await levantar();
+    const respuesta = await crear(base, { ...valido, cantidadPreguntas: 3, preguntas: [pregunta] }, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { codigo: string }).codigo).toBe('CANTIDAD_PREGUNTAS_INCONSISTENTE');
+    expect(completos).toHaveLength(0);
+  });
+
+  it('responde 400 CAMPOS_OBLIGATORIOS con preguntas vacío o que no es una lista', async () => {
+    const { base } = await levantar();
+    for (const preguntas of [[], 'hola', {}]) {
+      const respuesta = await crear(base, { ...sinCantidad, preguntas }, await tokenDe(Rol.Administrador));
+      expect(respuesta.status).toBe(400);
+      const cuerpo = (await respuesta.json()) as { codigo: string; campos: string[] };
+      expect(cuerpo.codigo).toBe('CAMPOS_OBLIGATORIOS');
+      expect(cuerpo.campos).toEqual(['preguntas']);
+    }
+  });
+
+  it('responde 400 CAMPOS_OBLIGATORIOS indicando la posición cuando un elemento no es un objeto o le faltan campos', async () => {
+    const { base, completos } = await levantar();
+    const respuesta = await crear(base, { ...sinCantidad, preguntas: [pregunta, null] }, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    const cuerpo = (await respuesta.json()) as { campos: string[] };
+    expect(cuerpo.campos).toEqual(['preguntas[1].titulo', 'preguntas[1].descripcion', 'preguntas[1].puntaje']);
+    expect(completos).toHaveLength(0);
+  });
+
+  it('responde 400 CAMPOS_OBLIGATORIOS cuando la entrada de un caso no es texto', async () => {
+    const { base } = await levantar();
+    const casos = [{ entrada: 5, salidaEsperada: '3', esOculto: false }, pregunta.casos[1]];
+    const respuesta = await crear(base, { ...sinCantidad, preguntas: [{ ...pregunta, casos }] }, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { campos: string[] }).campos).toEqual(['preguntas[0].casos[0].entrada']);
+  });
+
+  it('responde 400 PREGUNTA_INCOMPLETA con los faltantes cuando falta un caso visible, uno oculto o un lenguaje', async () => {
+    const { base, completos } = await levantar();
+    const respuesta = await crear(
+      base,
+      { ...sinCantidad, preguntas: [pregunta, { ...pregunta, casos: [pregunta.casos[0]], lenguajes: [] }] },
+      await tokenDe(Rol.Administrador),
+    );
+    expect(respuesta.status).toBe(400);
+    const cuerpo = (await respuesta.json()) as { codigo: string; faltantes: string[] };
+    expect(cuerpo.codigo).toBe('PREGUNTA_INCOMPLETA');
+    expect(cuerpo.faltantes).toEqual([
+      'La pregunta 2 no tiene casos de prueba ocultos.',
+      'La pregunta 2 no tiene lenguajes.',
+    ]);
+    expect(completos).toHaveLength(0);
+  });
+
+  it('responde 400 con los errores de plantilla y de lenguaje de una pregunta anidada y no guarda nada', async () => {
+    const { base, completos } = await levantar();
+    const probar = async (lenguajes: unknown) => {
+      const respuesta = await crear(base, { ...sinCantidad, preguntas: [{ ...pregunta, lenguajes }] }, await tokenDe(Rol.Administrador));
+      expect(respuesta.status).toBe(400);
+      return ((await respuesta.json()) as { codigo: string }).codigo;
+    };
+    expect(await probar([{ id: 1, plantillaCodigo: 'a'.repeat(20001) }])).toBe('PLANTILLA_DEMASIADO_LARGA');
+    expect(await probar([{ id: 1, plantillaCodigo: 3 }])).toBe('PLANTILLA_INVALIDA');
+    expect(await probar([{ id: 9 }])).toBe('LENGUAJE_NO_PERMITIDO');
+    expect(completos).toHaveLength(0);
+  });
+
+  it('sin preguntas conserva el comportamiento anterior y exige cantidadPreguntas', async () => {
+    const { base, completos, guardados } = await levantar();
+    const respuesta = await crear(base, sinCantidad, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as { campos: string[] }).campos).toEqual(['cantidadPreguntas']);
+    expect((await crear(base, valido, await tokenDe(Rol.Administrador))).status).toBe(201);
+    expect(guardados).toHaveLength(1);
+    expect(completos).toHaveLength(0);
+  });
+
+  it('responde 403 a un candidato', async () => {
+    const { base, completos } = await levantar();
+    const respuesta = await crear(base, { ...sinCantidad, preguntas: [pregunta] }, await tokenDe(Rol.Candidato));
+    expect(respuesta.status).toBe(403);
+    expect(completos).toHaveLength(0);
   });
 });

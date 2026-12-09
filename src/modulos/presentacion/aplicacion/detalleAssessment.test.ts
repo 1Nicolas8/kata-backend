@@ -11,7 +11,7 @@ const inicio = new Date('2030-01-01T10:00:00.000Z');
 
 const preguntas: PreguntaAsignada[] = [
   {
-    id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'Suma dos números', puntaje: 10, respondida: true, puntajeObtenido: 5, lenguajes: [1, 2, 3],
+    id: 'p1', orden: 1, titulo: 'Suma', descripcion: 'Suma dos números', puntaje: 10, respondida: true, puntajeObtenido: 5, lenguajes: [{ id: 1, plantillaCodigo: 'class Main {}' }, { id: 2, plantillaCodigo: null }, { id: 3, plantillaCodigo: 'print()' }],
     casos: [
       { entrada: '1 2', salidaEsperada: '3', esOculto: false },
       { entrada: 'SECRETO-ENTRADA-1', salidaEsperada: 'SECRETO-ESPERADA-1', esOculto: true },
@@ -19,7 +19,7 @@ const preguntas: PreguntaAsignada[] = [
     ],
   },
   {
-    id: 'p2', orden: 2, titulo: 'Resta', descripcion: 'Resta dos números', puntaje: 20, respondida: false, puntajeObtenido: 0, lenguajes: [2, 3],
+    id: 'p2', orden: 2, titulo: 'Resta', descripcion: 'Resta dos números', puntaje: 20, respondida: false, puntajeObtenido: 0, lenguajes: [{ id: 2, plantillaCodigo: null }, { id: 3, plantillaCodigo: null }],
     casos: [{ entrada: '5 2', salidaEsperada: '3', esOculto: false }],
   },
 ];
@@ -128,18 +128,18 @@ describe('HU-R1-006 · Caso de prueba oculto (vista del candidato)', () => {
   });
 });
 
-describe('HU-R1-009 · Lenguajes permitidos de cada pregunta', () => {
+describe('HU-R1-009 · Lenguajes permitidos de cada pregunta (con plantilla de código, HU-R1-005)', () => {
   it('cada pregunta incluye sus lenguajes permitidos con id y nombre del catálogo', async () => {
     const { repositorioPresentacion } = entorno({ idEstado: 2, fechaInicio: inicio });
     const detalle = await obtenerDetalleAssessment({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(10) });
     expect(detalle.preguntas[0]!.lenguajes).toEqual([
-      { id: 1, nombre: 'Java' },
-      { id: 2, nombre: 'JavaScript' },
-      { id: 3, nombre: 'Python' },
+      { id: 1, nombre: 'Java', plantillaCodigo: 'class Main {}' },
+      { id: 2, nombre: 'JavaScript', plantillaCodigo: null },
+      { id: 3, nombre: 'Python', plantillaCodigo: 'print()' },
     ]);
     expect(detalle.preguntas[1]!.lenguajes).toEqual([
-      { id: 2, nombre: 'JavaScript' },
-      { id: 3, nombre: 'Python' },
+      { id: 2, nombre: 'JavaScript', plantillaCodigo: null },
+      { id: 3, nombre: 'Python', plantillaCodigo: null },
     ]);
   });
 
@@ -147,8 +147,8 @@ describe('HU-R1-009 · Lenguajes permitidos de cada pregunta', () => {
     const { repositorioPresentacion } = entorno({ idEstado: 1, fechaInicio: null });
     const detalle = await iniciarAssessment({ idAsignacion, idCandidato }, { repositorioPresentacion, reloj: en(0) });
     expect(detalle.preguntas[1]!.lenguajes).toEqual([
-      { id: 2, nombre: 'JavaScript' },
-      { id: 3, nombre: 'Python' },
+      { id: 2, nombre: 'JavaScript', plantillaCodigo: null },
+      { id: 3, nombre: 'Python', plantillaCodigo: null },
     ]);
     expect(JSON.stringify(detalle)).not.toContain('SECRETO');
   });

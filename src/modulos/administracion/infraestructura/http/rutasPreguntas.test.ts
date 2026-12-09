@@ -75,7 +75,7 @@ const validaPregunta = {
   titulo: 'Suma de dos números',
   descripcion: 'Lee dos enteros e imprime su suma.',
   puntaje: 10,
-  lenguajes: [1, 3],
+  lenguajes: [{ id: 1 }, { id: 3, plantillaCodigo: 'def main():\n    pass\n' }],
 };
 const validoCaso = { entrada: '2 3', salidaEsperada: '5', esOculto: true };
 
@@ -89,8 +89,12 @@ describe('HU-R1-005 · Creación de pregunta (HTTP)', () => {
     const { base, preguntas } = await levantar();
     const respuesta = await enviar(rutaPreguntas(base), validaPregunta, await tokenDe(Rol.Administrador));
     expect(respuesta.status).toBe(201);
-    expect(await respuesta.json()).toEqual({ id: 'p-1', orden: 1, idAssessment, ...validaPregunta });
-    expect(preguntas).toEqual([{ idAssessment, ...validaPregunta }]);
+    const esperada = {
+      ...validaPregunta,
+      lenguajes: [{ id: 1, plantillaCodigo: null }, { id: 3, plantillaCodigo: 'def main():\n    pass\n' }],
+    };
+    expect(await respuesta.json()).toEqual({ id: 'p-1', orden: 1, idAssessment, ...esperada });
+    expect(preguntas).toEqual([{ idAssessment, ...esperada }]);
   });
 
   it('ignora un idAssessment enviado en el cuerpo', async () => {
@@ -189,7 +193,7 @@ describe('HU-R1-005 · Lenguajes permitidos y título (HTTP)', () => {
     const { base, preguntas } = await levantar();
     const respuesta = await enviar(
       rutaPreguntas(base),
-      { ...validaPregunta, lenguajes: [1, 9] },
+      { ...validaPregunta, lenguajes: [{ id: 1 }, { id: 9 }] },
       await tokenDe(Rol.Administrador),
     );
     expect(respuesta.status).toBe(400);
@@ -206,6 +210,56 @@ describe('HU-R1-005 · Lenguajes permitidos y título (HTTP)', () => {
     );
     expect(respuesta.status).toBe(400);
     expect(((await respuesta.json()) as CuerpoError).codigo).toBe('TITULO_INVALIDO');
+  });
+});
+
+describe('HU-R1-005 · Plantilla de código por lenguaje (HTTP)', () => {
+  it('guarda la plantilla tal cual y responde null cuando es null o se omite', async () => {
+    const { base, preguntas } = await levantar();
+    const plantilla = '  linea 1\n\tlinea 2  ';
+    const respuesta = await enviar(
+      rutaPreguntas(base),
+      { ...validaPregunta, lenguajes: [{ id: 1, plantillaCodigo: plantilla }, { id: 2, plantillaCodigo: null }, { id: 3 }] },
+      await tokenDe(Rol.Administrador),
+    );
+    expect(respuesta.status).toBe(201);
+    expect(preguntas[0]?.lenguajes).toEqual([
+      { id: 1, plantillaCodigo: plantilla },
+      { id: 2, plantillaCodigo: null },
+      { id: 3, plantillaCodigo: null },
+    ]);
+    expect(((await respuesta.json()) as { lenguajes: unknown }).lenguajes).toEqual(preguntas[0]?.lenguajes);
+  });
+
+  it('responde 400 PLANTILLA_DEMASIADO_LARGA con más de 20 000 caracteres', async () => {
+    const { base, preguntas } = await levantar();
+    const respuesta = await enviar(
+      rutaPreguntas(base),
+      { ...validaPregunta, lenguajes: [{ id: 1, plantillaCodigo: 'a'.repeat(20001) }] },
+      await tokenDe(Rol.Administrador),
+    );
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as CuerpoError).codigo).toBe('PLANTILLA_DEMASIADO_LARGA');
+    expect(preguntas).toHaveLength(0);
+  });
+
+  it('responde 400 PLANTILLA_INVALIDA cuando la plantilla no es texto', async () => {
+    const { base, preguntas } = await levantar();
+    const respuesta = await enviar(
+      rutaPreguntas(base),
+      { ...validaPregunta, lenguajes: [{ id: 1, plantillaCodigo: 42 }] },
+      await tokenDe(Rol.Administrador),
+    );
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as CuerpoError).codigo).toBe('PLANTILLA_INVALIDA');
+    expect(preguntas).toHaveLength(0);
+  });
+
+  it('responde 400 LENGUAJE_NO_PERMITIDO con la forma anterior (lista de números)', async () => {
+    const { base } = await levantar();
+    const respuesta = await enviar(rutaPreguntas(base), { ...validaPregunta, lenguajes: [1, 3] }, await tokenDe(Rol.Administrador));
+    expect(respuesta.status).toBe(400);
+    expect(((await respuesta.json()) as CuerpoError).codigo).toBe('LENGUAJE_NO_PERMITIDO');
   });
 });
 

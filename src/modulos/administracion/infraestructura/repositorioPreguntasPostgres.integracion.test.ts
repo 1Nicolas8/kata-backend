@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { LenguajePregunta } from '../aplicacion/puertos.js';
 import { AssessmentNoEncontrado, LimitePreguntasAlcanzado, PreguntaNoEncontrada } from '../dominio/errores.js';
 import { RepositorioAssessmentsPostgres } from './repositorioAssessmentsPostgres.js';
 import { RepositorioCasosPruebaPostgres } from './repositorioCasosPruebaPostgres.js';
@@ -28,7 +29,9 @@ async function nuevoAssessment(cantidadPreguntas: number): Promise<string> {
   return creado.id;
 }
 
-const datosPregunta = (idAssessment: string, lenguajes: readonly number[] = [1, 3]) => ({
+const conPlantilla = (id: number, plantillaCodigo: string | null = null): LenguajePregunta => ({ id, plantillaCodigo });
+
+const datosPregunta = (idAssessment: string, lenguajes: readonly LenguajePregunta[] = [conPlantilla(1), conPlantilla(3)]) => ({
   idAssessment,
   titulo: 'Suma',
   descripcion: 'Suma dos números',
@@ -70,15 +73,31 @@ describe('HU-R1-005 · Persistencia de preguntas en PostgreSQL', () => {
   it('crea la pregunta con sus lenguajes y orden consecutivo dentro del assessment', async () => {
     const idAssessment = await nuevoAssessment(3);
     const primera = await preguntas.crear(datosPregunta(idAssessment));
-    const segunda = await preguntas.crear(datosPregunta(idAssessment, [2]));
+    const segunda = await preguntas.crear(datosPregunta(idAssessment, [conPlantilla(2)]));
     expect(primera.id).toMatch(/^[0-9a-f-]{36}$/);
     expect([primera.orden, segunda.orden]).toEqual([1, 2]);
-    expect(primera).toMatchObject({ idAssessment, titulo: 'Suma', puntaje: 10, lenguajes: [1, 3] });
+    expect(primera).toMatchObject({ idAssessment, titulo: 'Suma', puntaje: 10, lenguajes: [conPlantilla(1), conPlantilla(3)] });
     const lenguajes = await pool.query(
       'SELECT id_lenguaje FROM pregunta_lenguajes WHERE id_pregunta = $1 ORDER BY id_lenguaje',
       [primera.id],
     );
     expect(lenguajes.rows.map((f) => f.id_lenguaje)).toEqual([1, 3]);
+  });
+
+  it('HU-R1-005 · Plantilla de código por lenguaje: guarda la plantilla tal cual y null cuando no hay', async () => {
+    const idAssessment = await nuevoAssessment(1);
+    const plantilla = "  class Main {\n\t// ' \"; DROP TABLE preguntas; --\n  }  ";
+    const creada = await preguntas.crear(datosPregunta(idAssessment, [conPlantilla(1, plantilla), conPlantilla(3), conPlantilla(2, '')]));
+    expect(creada.lenguajes).toEqual([conPlantilla(1, plantilla), conPlantilla(3), conPlantilla(2, '')]);
+    const filas = await pool.query(
+      'SELECT id_lenguaje, plantilla_codigo FROM pregunta_lenguajes WHERE id_pregunta = $1 ORDER BY id_lenguaje',
+      [creada.id],
+    );
+    expect(filas.rows).toEqual([
+      { id_lenguaje: 1, plantilla_codigo: plantilla },
+      { id_lenguaje: 2, plantilla_codigo: '' },
+      { id_lenguaje: 3, plantilla_codigo: null },
+    ]);
   });
 
   it('guarda como texto un título con comillas e inyección SQL', async () => {
@@ -102,7 +121,7 @@ describe('HU-R1-005 · Persistencia de preguntas en PostgreSQL', () => {
 
   it('revierte la pregunta completa si falla la inserción de un lenguaje (atomicidad)', async () => {
     const idAssessment = await nuevoAssessment(2);
-    await expect(preguntas.crear(datosPregunta(idAssessment, [1, 99]))).rejects.toThrow();
+    await expect(preguntas.crear(datosPregunta(idAssessment, [conPlantilla(1), conPlantilla(99)]))).rejects.toThrow();
     const total = await pool.query('SELECT count(*)::int AS n FROM preguntas WHERE id_evaluacion = $1', [idAssessment]);
     expect(total.rows[0].n).toBe(0);
     const lenguajes = await pool.query(

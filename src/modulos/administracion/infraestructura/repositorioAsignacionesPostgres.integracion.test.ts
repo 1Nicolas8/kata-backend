@@ -49,7 +49,7 @@ async function assessmentCompleto(cantidad = 1): Promise<string> {
       titulo: 'Suma',
       descripcion: 'x',
       puntaje: 10,
-      lenguajes: [1],
+      lenguajes: [{ id: 1, plantillaCodigo: null }],
     });
     await casos.crear({ idPregunta: p.id, entrada: '1', salidaEsperada: '1', esOculto: false });
     await casos.crear({ idPregunta: p.id, entrada: '2', salidaEsperada: '2', esOculto: true });
@@ -120,7 +120,7 @@ describe('HU-R1-007 · Persistencia de asignaciones en PostgreSQL', () => {
       cantidadPreguntas: 2,
       creadoPor: idAdmin,
     });
-    const p = await preguntas.crear({ idAssessment: creado.id, titulo: 'S', descripcion: 'x', puntaje: 1, lenguajes: [1] });
+    const p = await preguntas.crear({ idAssessment: creado.id, titulo: 'S', descripcion: 'x', puntaje: 1, lenguajes: [{ id: 1, plantillaCodigo: null }] });
     await casos.crear({ idPregunta: p.id, entrada: '', salidaEsperada: '1', esOculto: false });
     const candidato = await nuevoUsuario(2);
     const error = await asignaciones.asignar(creado.id, [candidato]).catch((e: unknown) => e);

@@ -158,18 +158,26 @@ describe('HU-R1-009 · Persistencia del detalle en PostgreSQL', () => {
   });
 });
 
-describe('HU-R1-009 · Lenguajes permitidos del detalle en PostgreSQL', () => {
+describe('HU-R1-009 · Lenguajes permitidos del detalle en PostgreSQL (con plantilla, HU-R1-005)', () => {
   it('cada pregunta trae sus lenguajes ordenados por id y el detalle no contiene casos ocultos', async () => {
     const e = await escenario(2);
     await pool.query('INSERT INTO pregunta_lenguajes (id_pregunta, id_lenguaje) VALUES ($1, 1)', [e.idsPreguntas[0]]);
     await pool.query('DELETE FROM pregunta_lenguajes WHERE id_pregunta = $1 AND id_lenguaje = 3', [e.idsPreguntas[1]]);
+    await pool.query('UPDATE pregunta_lenguajes SET plantilla_codigo = $2 WHERE id_pregunta = $1 AND id_lenguaje = 2', [
+      e.idsPreguntas[0],
+      'console.log(1);\n',
+    ]);
     const detalle = await obtenerDetalleAssessment(
       { idAsignacion: e.idAsignacion, idCandidato: e.idCandidato },
       { repositorioPresentacion: repositorio, reloj: () => new Date('2030-01-01T10:10:00Z') },
     );
     expect(detalle.preguntas.map((p) => p.lenguajes)).toEqual([
-      [{ id: 1, nombre: 'Java' }, { id: 2, nombre: 'JavaScript' }, { id: 3, nombre: 'Python' }],
-      [{ id: 2, nombre: 'JavaScript' }],
+      [
+        { id: 1, nombre: 'Java', plantillaCodigo: null },
+        { id: 2, nombre: 'JavaScript', plantillaCodigo: 'console.log(1);\n' },
+        { id: 3, nombre: 'Python', plantillaCodigo: null },
+      ],
+      [{ id: 2, nombre: 'JavaScript', plantillaCodigo: null }],
     ]);
     expect(JSON.stringify(detalle)).not.toContain('SECRETO');
   });

@@ -193,9 +193,16 @@ describe('Seguridad y salud de la capa HTTP', () => {
     expect(respuesta.headers.get('x-powered-by')).toBeNull();
   });
 
-  it('rechaza un cuerpo JSON mayor a 100 kb con 413 sin filtrar detalles', async () => {
+  it('acepta un cuerpo JSON de 200 kb (la creación completa de un assessment lleva varias plantillas)', async () => {
     const base = await levantar(appCompleta());
-    const grande = JSON.stringify({ correo: 'a@b.com', clave: 'x'.repeat(110 * 1024) });
+    const medio = JSON.stringify({ correo: 'a@b.com', clave: 'x'.repeat(200 * 1024) });
+    const respuesta = await iniciarSesion(base, medio);
+    expect(respuesta.status).not.toBe(413);
+  });
+
+  it('rechaza un cuerpo JSON mayor a 1 MB con 413 sin filtrar detalles', async () => {
+    const base = await levantar(appCompleta());
+    const grande = JSON.stringify({ correo: 'a@b.com', clave: 'x'.repeat(1100 * 1024) });
     const respuesta = await iniciarSesion(base, grande);
     expect(respuesta.status).toBe(413);
     const cuerpo = (await respuesta.json()) as { codigo: string; mensaje: string };
